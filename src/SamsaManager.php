@@ -51,6 +51,14 @@ class SamsaManager extends Manager
     }
 
     /**
+     * Whether a driver was added with Samsa::extend().
+     */
+    public function hasCustomDriver(string $name): bool
+    {
+        return isset($this->customCreators[$name]);
+    }
+
+    /**
      * Subscribe a handler to a topic under a consumer group.
      *
      * @param  class-string<Handler|BatchHandler>|Handler|BatchHandler|Closure  $handler

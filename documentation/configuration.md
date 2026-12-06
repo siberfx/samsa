@@ -30,6 +30,14 @@ This page documents every key in `config/samsa.php`.
 
 `database`, `nats`, `redis` or `memory`. You can address another driver at runtime with `Samsa::driver('nats')->produce(...)`, and every Artisan command accepts `--driver=`.
 
+## Validation
+
+```php
+'validate_config' => env('SAMSA_VALIDATE_CONFIG', true),
+```
+
+When the app boots, Samsa checks its config and throws an `InvalidConfigurationException` listing every problem. It catches an unknown driver (built-in, or added with `Samsa::extend()`), a database or Redis connection that isn't defined, an invalid NATS host or port, partitions below 1, `heartbeat_seconds` above half of `lease_seconds`, an unknown commit mode or start position, and `retry.max_attempts` below 1. Without this check, these would only fail at the first produce or consume. `php artisan samsa:check` prints the same report, plus warnings about settings that are unsafe in production. Add `--strict` to fail on warnings too (handy in CI or a deploy script).
+
 ## Drivers
 
 ```php
@@ -250,6 +258,7 @@ See [Queue driver](queue-driver.md).
 | Variable | Default | Used by |
 |---|---|---|
 | `SAMSA_DRIVER` | `database` | `default` |
+| `SAMSA_VALIDATE_CONFIG` | `true` | `validate_config` |
 | `SAMSA_DB_CONNECTION` | app default | Database driver |
 | `SAMSA_REDIS_CONNECTION` | `default` | Redis driver |
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |

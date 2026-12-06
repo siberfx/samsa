@@ -14,6 +14,7 @@ use Siberfx\Samsa\Bus\SamsaTransport;
 use Siberfx\Samsa\Consumer\SubscriptionRegistry;
 use Siberfx\Samsa\Contracts\Partitioner;
 use Siberfx\Samsa\Contracts\Serializer;
+use Siberfx\Samsa\Exceptions\InvalidConfigurationException;
 use Siberfx\Samsa\Idempotency\OnlyOnce;
 use Siberfx\Samsa\Logging\SamsaLogger;
 use Siberfx\Samsa\Producer\DefaultPartitioner;
@@ -51,7 +52,11 @@ class SamsaServiceProvider extends ServiceProvider
             (array) $app['config']->get('samsa.logging', []),
         ));
 
-        $this->app->bind(ConfigValidator::class, fn ($app) => new ConfigValidator($app['config'], (string) $app->environment()));
+        $this->app->bind(ConfigValidator::class, fn ($app) => new ConfigValidator(
+            $app['config'],
+            (string) $app->environment(),
+            fn (string $driver) => $app->make(SamsaManager::class)->hasCustomDriver($driver),
+        ));
 
         $this->app->singleton(EventPublisher::class, fn ($app) => new EventPublisher(
             $app,
@@ -62,6 +67,9 @@ class SamsaServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // After every provider has booted, so drivers added with Samsa::extend() count.
+        $this->app->booted(fn () => $this->validateConfig());
+
         $this->registerQueueDriver();
         $this->registerEventBridge();
         $this->registerLogging();
@@ -113,6 +121,23 @@ class SamsaServiceProvider extends ServiceProvider
                 $schedule->command('samsa:release-delayed')->everySecond()->withoutOverlapping();
             }
         });
+    }
+
+    /**
+     * Fail fast on a configuration that would only break at the first produce
+     * or consume. Switch off with samsa.validate_config.
+     */
+    public function validateConfig(): void
+    {
+        if (! filter_var($this->app['config']->get('samsa.validate_config', true), FILTER_VALIDATE_BOOLEAN)) {
+            return;
+        }
+
+        $errors = $this->app->make(ConfigValidator::class)->errors();
+
+        if ($errors !== []) {
+            throw InvalidConfigurationException::withErrors($errors);
+        }
     }
 
     private function registerQueueDriver(): void

@@ -17,6 +17,10 @@ return [
 
     'default' => env('SAMSA_DRIVER', 'database'),
 
+    // Check this config when the app boots and throw on errors (unknown driver,
+    // missing connection, zero partitions, ...). `samsa:check` shows the same report.
+    'validate_config' => env('SAMSA_VALIDATE_CONFIG', true),
+
     'drivers' => [
         'database' => [
             'connection' => env('SAMSA_DB_CONNECTION'), // null = app default connection
