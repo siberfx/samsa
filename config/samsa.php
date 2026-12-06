@@ -125,6 +125,10 @@ return [
         'commit' => 'batch',          // batch | record
         'start_from' => 'earliest',   // earliest | latest
         'max_partitions_per_worker' => null,
+        // Backpressure for slow downstreams (APIs, mail, databases):
+        'max_records_per_second' => null,   // per worker; null = as fast as possible
+        'pause_after_failures' => null,     // pause after N dead letters in a row; null = never
+        'pause_seconds' => 30,
     ],
 
     'retry' => [

@@ -2,6 +2,7 @@
 
 namespace Siberfx\Samsa\Consumer;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
@@ -55,6 +56,11 @@ final class Worker
     private float $lastRenewal = 0.0;
 
     private int $processed = 0;
+
+    /** Earliest moment (unix seconds) the next record may start under max_records_per_second. */
+    private float $nextSlotAt = 0.0;
+
+    private int $consecutiveFailures = 0;
 
     /** @var array<string, PartitionManager> */
     private array $managers = [];
@@ -204,6 +210,7 @@ final class Worker
                     $this->processRecord($group, $record, $handler, $policy, $options);
                     $last = $record->offset;
                     $this->processed++;
+                    $this->backpressure($group, $options, 1);
 
                     if ($options->commit === 'record' && ! $this->commit($group, $topic, $partition, $last)) {
                         return;
@@ -250,6 +257,7 @@ final class Worker
         }
 
         $this->processed += count($records);
+        $this->backpressure($group, $options, count($records));
 
         return $records[array_key_last($records)]->offset;
     }
@@ -266,10 +274,13 @@ final class Worker
         $error = $this->attempt($group, [$record], $invoke, $policy, $options);
 
         if ($error === null) {
+            $this->consecutiveFailures = 0;
             $this->events?->dispatch(new RecordConsumed($group, $record, (hrtime(true) - $started) / 1e6));
 
             return;
         }
+
+        $this->consecutiveFailures++;
 
         $original = $error->getPrevious() ?? $error;
         $this->exceptions?->report($original);
@@ -312,6 +323,40 @@ final class Worker
                 $this->wait($policy->backoffMs($attempt), $group, $options, interruptible: false);
             }
         }
+    }
+
+    /**
+     * Keep to max_records_per_second, and pause after pause_after_failures dead
+     * letters in a row, so a slow or failing downstream isn't hammered. Leases
+     * are renewed while waiting.
+     */
+    private function backpressure(string $group, WorkerOptions $options, int $records): void
+    {
+        if ($options->pauseAfterFailures !== null && $this->consecutiveFailures >= $options->pauseAfterFailures) {
+            $this->write('warn', "{$this->consecutiveFailures} record(s) in a row failed; pausing for {$options->pauseSeconds}s.");
+            $this->consecutiveFailures = 0;
+            $this->wait($options->pauseSeconds * 1000, $group, $options, interruptible: true);
+        }
+
+        if ($options->maxRecordsPerSecond === null) {
+            return;
+        }
+
+        $now = self::now();
+        $this->nextSlotAt = max($this->nextSlotAt, $now) + $records / $options->maxRecordsPerSecond;
+        $delayMs = (int) ceil(($this->nextSlotAt - $now) * 1000) - (int) ceil(1000 / $options->maxRecordsPerSecond);
+
+        if ($delayMs > 0) {
+            $this->wait($delayMs, $group, $options, interruptible: true);
+        }
+    }
+
+    /**
+     * Carbon's clock, so tests can travel in time (Sleep::fake(syncWithCarbon: true)).
+     */
+    private static function now(): float
+    {
+        return (float) CarbonImmutable::now()->format('U.u');
     }
 
     /**

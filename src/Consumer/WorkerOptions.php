@@ -23,6 +23,9 @@ final readonly class WorkerOptions
         public ?int $maxRecords = null,
         public ?int $maxTime = null,
         public int $memoryMb = 128,
+        public ?int $maxRecordsPerSecond = null,
+        public ?int $pauseAfterFailures = null,
+        public int $pauseSeconds = 30,
     ) {
         if (! in_array($commit, ['batch', 'record'], true)) {
             throw new InvalidArgumentException("Invalid commit mode [{$commit}]. Use batch or record.");
@@ -34,6 +37,14 @@ final readonly class WorkerOptions
 
         if ($batchSize < 1) {
             throw new InvalidArgumentException('The batch size must be at least 1.');
+        }
+
+        if ($maxRecordsPerSecond !== null && $maxRecordsPerSecond < 1) {
+            throw new InvalidArgumentException('max_records_per_second must be at least 1 (or null for no limit).');
+        }
+
+        if ($pauseAfterFailures !== null && $pauseAfterFailures < 1) {
+            throw new InvalidArgumentException('pause_after_failures must be at least 1 (or null to never pause).');
         }
 
         if ($heartbeatSeconds < 1 || $heartbeatSeconds * 2 > $leaseSeconds) {
@@ -55,6 +66,9 @@ final readonly class WorkerOptions
             'leaseSeconds' => isset($config['lease_seconds']) ? (int) $config['lease_seconds'] : null,
             'heartbeatSeconds' => isset($config['heartbeat_seconds']) ? (int) $config['heartbeat_seconds'] : null,
             'maxPartitionsPerWorker' => isset($config['max_partitions_per_worker']) ? (int) $config['max_partitions_per_worker'] : null,
+            'maxRecordsPerSecond' => isset($config['max_records_per_second']) ? (int) $config['max_records_per_second'] : null,
+            'pauseAfterFailures' => isset($config['pause_after_failures']) ? (int) $config['pause_after_failures'] : null,
+            'pauseSeconds' => isset($config['pause_seconds']) ? (int) $config['pause_seconds'] : null,
         ], fn ($value) => $value !== null);
 
         return new self(...[...$values, ...array_filter($overrides, fn ($value) => $value !== null)]);

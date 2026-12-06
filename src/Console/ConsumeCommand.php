@@ -22,6 +22,9 @@ class ConsumeCommand extends Command
         {--max-records= : Exit after N records}
         {--max-time= : Exit after N seconds}
         {--memory=128 : Exit gracefully above N MB}
+        {--rate= : Handle at most N records per second (backpressure)}
+        {--pause-after-failures= : Pause after N dead letters in a row}
+        {--pause-seconds= : How long to pause}
         {--driver= : The Samsa driver to use}';
 
     protected $description = 'Consume records for a consumer group';
@@ -42,6 +45,9 @@ class ConsumeCommand extends Command
             'maxRecords' => $this->intOption('max-records'),
             'maxTime' => $this->intOption('max-time'),
             'memoryMb' => $this->intOption('memory'),
+            'maxRecordsPerSecond' => $this->intOption('rate'),
+            'pauseAfterFailures' => $this->intOption('pause-after-failures'),
+            'pauseSeconds' => $this->intOption('pause-seconds'),
         ]);
 
         $worker = $this->samsa()->worker($this->driverName());

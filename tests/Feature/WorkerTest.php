@@ -2,6 +2,7 @@
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Sleep;
 use Siberfx\Samsa\Consumer\PartitionManager;
 use Siberfx\Samsa\Consumer\SubscriptionRegistry;
 use Siberfx\Samsa\Consumer\WorkerOptions;
@@ -328,4 +329,42 @@ test('the consume command', function () {
         ->assertSuccessful();
 
     expect(Journal::$records)->toHaveCount(3);
+});
+
+test('max records per second throttles the worker', function () {
+    Sleep::fake(syncWithCarbon: true);
+    CarbonImmutable::setTestNow('2026-01-01 00:00:00');
+    Samsa::subscribe('billing', 'orders', RecordingHandler::class);
+    $this->produce(5);
+
+    $this->consume(options: ['maxRecordsPerSecond' => 10]);
+
+    expect(Journal::payloads())->toBe([0, 1, 2, 3, 4]);
+    $elapsed = CarbonImmutable::now()->diffInMilliseconds(CarbonImmutable::parse('2026-01-01 00:00:00'), true);
+    expect($elapsed)->toBeGreaterThanOrEqual(400.0)->toBeLessThan(1000.0);
+});
+
+test('the worker pauses after consecutive dead letters', function () {
+    Sleep::fake(syncWithCarbon: true);
+    CarbonImmutable::setTestNow('2026-01-01 00:00:00');
+    Samsa::subscribe('billing', 'orders', SometimesFailingHandler::class);
+    $this->produce(1, extra: ['fail' => true]);
+    $this->produce(1, extra: ['fail' => true]);
+    $this->produce(1);
+
+    Samsa::worker()->setOutput(function () {})
+        ->run('billing', ['orders'], WorkerOptions::fromConfig((array) config('samsa.consumer'), [
+            'stopWhenEmpty' => true, 'pauseAfterFailures' => 2, 'pauseSeconds' => 5,
+        ]));
+
+    expect(Samsa::deadLetters()->all())->toHaveCount(2);
+    expect(CarbonImmutable::now()->diffInSeconds(CarbonImmutable::parse('2026-01-01 00:00:00'), true))->toBeGreaterThanOrEqual(5.0);
+});
+
+test('backpressure options are validated', function () {
+    expect(fn () => new WorkerOptions(maxRecordsPerSecond: 0))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => new WorkerOptions(pauseAfterFailures: 0))->toThrow(InvalidArgumentException::class);
+
+    $options = WorkerOptions::fromConfig(['max_records_per_second' => '50', 'pause_after_failures' => 3, 'pause_seconds' => 10]);
+    expect($options->maxRecordsPerSecond)->toBe(50)->and($options->pauseAfterFailures)->toBe(3)->and($options->pauseSeconds)->toBe(10);
 });

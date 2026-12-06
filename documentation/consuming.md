@@ -134,9 +134,14 @@ Signals:
 | `--max-records=` | | Exit after N records |
 | `--max-time=` | | Exit after N seconds |
 | `--memory=` | `128` | Exit gracefully above N MB |
+| `--rate=` | `consumer.max_records_per_second` | Handle at most N records per second |
+| `--pause-after-failures=` | `consumer.pause_after_failures` | Pause after N dead letters in a row |
+| `--pause-seconds=` | `consumer.pause_seconds` (30) | How long that pause lasts |
 | `--driver=` | `default` | Use another driver |
 
 Combine `--max-records`, `--max-time` or `--memory` with Supervisor's auto-restart to recycle workers.
+
+**Backpressure.** A worker reads as fast as its handler returns. When the handler calls something that can't keep up (a rate-limited API, a mail provider, a busy database), cap it with `--rate` / `consumer.max_records_per_second`; the worker waits between records, renewing its leases. When the downstream is failing outright, `--pause-after-failures=5` makes the worker stop for `pause_seconds` after five dead letters in a row instead of dead-lettering the rest of the backlog.
 
 ## Scaling out and rebalancing
 
