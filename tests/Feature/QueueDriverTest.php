@@ -1,7 +1,5 @@
 <?php
 
-namespace Siberfx\Samsa\Tests\Feature;
-
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Siberfx\Samsa\Data\OutgoingRecord;
@@ -11,194 +9,156 @@ use Siberfx\Samsa\Tests\Fixtures\FailingJob;
 use Siberfx\Samsa\Tests\Fixtures\Journal;
 use Siberfx\Samsa\Tests\Fixtures\RecordingJob;
 use Siberfx\Samsa\Tests\Fixtures\ReleasingJob;
-use Siberfx\Samsa\Tests\TestCase;
+use Siberfx\Samsa\Tests\Support\QueueDriverCase;
 
-final class QueueDriverTest extends TestCase
-{
-    protected function defineEnvironment($app): void
-    {
-        parent::defineEnvironment($app);
+uses(QueueDriverCase::class);
 
-        $app['config']->set('queue.default', 'samsa');
-        $app['config']->set('queue.failed.driver', 'null');
-        $app['config']->set('queue.connections.samsa', [
-            'driver' => 'samsa',
-            'topic' => 'laravel-jobs',
-            'group' => 'laravel-queue',
-            'lease_seconds' => 30,
-        ]);
+beforeEach(function () {
+    Journal::reset();
+    Samsa::createTopic('laravel-jobs', 4);
+});
+
+afterEach(function () {
+    CarbonImmutable::setTestNow();
+});
+
+test('dispatched jobs run on samsa', function () {
+    RecordingJob::dispatch(1);
+    RecordingJob::dispatch(2);
+
+    expect(Queue::connection('samsa'))->toBeInstanceOf(SamsaQueue::class);
+    expect(Queue::connection('samsa')->size())->toBe(2);
+
+    $this->work();
+
+    expect(Journal::$jobs)->toEqualCanonicalizing([1, 2]);
+    expect(Queue::connection('samsa')->size())->toBe(0, 'handled jobs are committed');
+});
+
+test('the max jobs limit stops the worker and hands partitions over', function () {
+    config(['queue.connections.samsa.max_jobs' => 2]);
+
+    foreach (range(1, 3) as $n) {
+        RecordingJob::dispatch($n, 'same-key');
     }
 
-    protected function setUp(): void
-    {
-        parent::setUp();
+    $this->work();
 
-        Journal::reset();
-        Samsa::createTopic('laravel-jobs', 4);
+    expect(Journal::$jobs)->toBe([1, 2]);
+    expect(Queue::connection('samsa')->stopReason())->toBe('max-jobs');
+    expect($this->app->make('queue.worker')->shouldQuit)->toBeTrue('queue:work is asked to exit');
+    $owners = array_map(fn ($lease) => $lease->memberId, Samsa::storage()->leases()->leases('laravel-queue', 'laravel-jobs'));
+    expect(array_filter($owners))->toBe([], 'leases are released');
+    expect(Queue::connection('samsa')->size())->toBe(1, 'the third job waits for the next process');
+});
+
+test('the max time limit stops handing out jobs', function () {
+    config(['queue.connections.samsa.max_time' => 0]);
+
+    RecordingJob::dispatch(1);
+
+    expect(Queue::connection('samsa')->pop())->toBeNull();
+    expect(Queue::connection('samsa')->stopReason())->toBe('max-time');
+});
+
+test('jobs with the same key run in dispatch order', function () {
+    foreach (range(1, 20) as $n) {
+        RecordingJob::dispatch($n, 'product-7');
     }
 
-    protected function tearDown(): void
-    {
-        CarbonImmutable::setTestNow();
+    $this->work();
 
-        parent::tearDown();
-    }
+    expect(Journal::$jobs)->toBe(range(1, 20));
+});
 
-    private function work(array $options = []): void
-    {
-        $this->artisan('queue:work', ['connection' => 'samsa', '--stop-when-empty' => true, '--sleep' => 0, ...$options])->assertSuccessful();
-    }
+test('released jobs are retried with an incremented attempt', function () {
+    ReleasingJob::dispatch();
 
-    public function test_dispatched_jobs_run_on_samsa(): void
-    {
-        RecordingJob::dispatch(1);
-        RecordingJob::dispatch(2);
+    $this->work();
 
-        $this->assertInstanceOf(SamsaQueue::class, Queue::connection('samsa'));
-        $this->assertSame(2, Queue::connection('samsa')->size());
+    expect(Journal::$jobs)->toBe([2], 'the job ran again as attempt 2');
+    expect(Journal::$attempts)->toBe(2);
+});
 
-        $this->work();
+test('released jobs with a delay wait in the delayed store', function () {
+    CarbonImmutable::setTestNow('2026-10-19 10:00:00');
+    ReleasingJob::dispatch(60);
 
-        $this->assertEqualsCanonicalizing([1, 2], Journal::$jobs);
-        $this->assertSame(0, Queue::connection('samsa')->size(), 'handled jobs are committed');
-    }
+    $this->work();
+    expect(Journal::$jobs)->toBe([]);
+    expect(Queue::connection('samsa')->delayedSize())->toBe(1);
 
-    public function test_the_max_jobs_limit_stops_the_worker_and_hands_partitions_over(): void
-    {
-        config(['queue.connections.samsa.max_jobs' => 2]);
+    $this->artisan('samsa:release-delayed')->assertSuccessful();
+    expect(Queue::connection('samsa')->delayedSize())->toBe(1, 'not due yet');
 
-        foreach (range(1, 3) as $n) {
-            RecordingJob::dispatch($n, 'same-key');
-        }
+    CarbonImmutable::setTestNow('2026-10-19 10:01:01');
+    $this->artisan('samsa:release-delayed')->expectsOutputToContain('1 delayed record(s) released')->assertSuccessful();
+    $this->work();
 
-        $this->work();
+    expect(Journal::$jobs)->toBe([2]);
+});
 
-        $this->assertSame([1, 2], Journal::$jobs);
-        $this->assertSame('max-jobs', Queue::connection('samsa')->stopReason());
-        $this->assertTrue($this->app->make('queue.worker')->shouldQuit, 'queue:work is asked to exit');
-        $owners = array_map(fn ($lease) => $lease->memberId, Samsa::storage()->leases()->leases('laravel-queue', 'laravel-jobs'));
-        $this->assertSame([], array_filter($owners), 'leases are released');
-        $this->assertSame(1, Queue::connection('samsa')->size(), 'the third job waits for the next process');
-    }
+test('delayed dispatch', function () {
+    CarbonImmutable::setTestNow('2026-10-19 10:00:00');
+    RecordingJob::dispatch(1)->delay(now()->addMinutes(5));
 
-    public function test_the_max_time_limit_stops_handing_out_jobs(): void
-    {
-        config(['queue.connections.samsa.max_time' => 0]);
+    expect(Queue::connection('samsa')->size())->toBe(0);
+    expect(Queue::connection('samsa')->delayedSize())->toBe(1);
 
-        RecordingJob::dispatch(1);
+    CarbonImmutable::setTestNow('2026-10-19 10:05:00');
+    Samsa::releaseDelayed();
+    $this->work();
 
-        $this->assertNull(Queue::connection('samsa')->pop());
-        $this->assertSame('max-time', Queue::connection('samsa')->stopReason());
-    }
+    expect(Journal::$jobs)->toBe([1]);
+});
 
-    public function test_jobs_with_the_same_key_run_in_dispatch_order(): void
-    {
-        foreach (range(1, 20) as $n) {
-            RecordingJob::dispatch($n, 'product-7');
-        }
+test('failing jobs use tries then fail', function () {
+    FailingJob::dispatch();
 
-        $this->work();
+    $this->work();
 
-        $this->assertSame(range(1, 20), Journal::$jobs);
-    }
+    expect(Journal::$attempts)->toBe(2, '$tries = 2');
+    expect(Journal::$jobs)->toBe(['failed: always fails']);
+    expect(Queue::connection('samsa')->size())->toBe(0, 'the failed job was committed past');
+});
 
-    public function test_released_jobs_are_retried_with_an_incremented_attempt(): void
-    {
-        ReleasingJob::dispatch();
+test('named queues map to topics', function () {
+    Samsa::createTopic('media', 1);
 
-        $this->work();
+    RecordingJob::dispatch(1)->onQueue('media');
 
-        $this->assertSame([2], Journal::$jobs, 'the job ran again as attempt 2');
-        $this->assertSame(2, Journal::$attempts);
-    }
+    expect(Queue::connection('samsa')->size('media'))->toBe(1);
+    expect(Queue::connection('samsa')->size())->toBe(0);
 
-    public function test_released_jobs_with_a_delay_wait_in_the_delayed_store(): void
-    {
-        CarbonImmutable::setTestNow('2026-10-19 10:00:00');
-        ReleasingJob::dispatch(60);
+    $this->work(['--queue' => 'media']);
 
-        $this->work();
-        $this->assertSame([], Journal::$jobs);
-        $this->assertSame(1, Queue::connection('samsa')->delayedSize());
+    expect(Journal::$jobs)->toBe([1]);
+});
 
-        $this->artisan('samsa:release-delayed')->assertSuccessful();
-        $this->assertSame(1, Queue::connection('samsa')->delayedSize(), 'not due yet');
+test('clear skips pending jobs', function () {
+    RecordingJob::dispatch(1);
+    RecordingJob::dispatch(2);
 
-        CarbonImmutable::setTestNow('2026-10-19 10:01:01');
-        $this->artisan('samsa:release-delayed')->expectsOutputToContain('1 delayed record(s) released')->assertSuccessful();
-        $this->work();
+    expect(Queue::connection('samsa')->clear('default'))->toBe(2);
+    $this->work();
 
-        $this->assertSame([2], Journal::$jobs);
-    }
+    expect(Journal::$jobs)->toBe([]);
+});
 
-    public function test_delayed_dispatch(): void
-    {
-        CarbonImmutable::setTestNow('2026-10-19 10:00:00');
-        RecordingJob::dispatch(1)->delay(now()->addMinutes(5));
+test('oldest pending job time', function () {
+    CarbonImmutable::setTestNow('2026-10-19 10:00:00');
+    RecordingJob::dispatch(1);
+    CarbonImmutable::setTestNow('2026-10-19 11:00:00');
+    RecordingJob::dispatch(2);
 
-        $this->assertSame(0, Queue::connection('samsa')->size());
-        $this->assertSame(1, Queue::connection('samsa')->delayedSize());
+    expect(Queue::connection('samsa')->creationTimeOfOldestPendingJob())->toBe(CarbonImmutable::parse('2026-10-19 10:00:00')->getTimestamp());
+    expect(Queue::connection('samsa')->reservedSize())->toBe(0);
+});
 
-        CarbonImmutable::setTestNow('2026-10-19 10:05:00');
-        Samsa::releaseDelayed();
-        $this->work();
+test('the fake captures queued jobs', function () {
+    Samsa::fake();
 
-        $this->assertSame([1], Journal::$jobs);
-    }
+    RecordingJob::dispatch(5, 'k');
 
-    public function test_failing_jobs_use_tries_then_fail(): void
-    {
-        FailingJob::dispatch();
-
-        $this->work();
-
-        $this->assertSame(2, Journal::$attempts, '$tries = 2');
-        $this->assertSame(['failed: always fails'], Journal::$jobs);
-        $this->assertSame(0, Queue::connection('samsa')->size(), 'the failed job was committed past');
-    }
-
-    public function test_named_queues_map_to_topics(): void
-    {
-        Samsa::createTopic('media', 1);
-
-        RecordingJob::dispatch(1)->onQueue('media');
-
-        $this->assertSame(1, Queue::connection('samsa')->size('media'));
-        $this->assertSame(0, Queue::connection('samsa')->size());
-
-        $this->work(['--queue' => 'media']);
-
-        $this->assertSame([1], Journal::$jobs);
-    }
-
-    public function test_clear_skips_pending_jobs(): void
-    {
-        RecordingJob::dispatch(1);
-        RecordingJob::dispatch(2);
-
-        $this->assertSame(2, Queue::connection('samsa')->clear('default'));
-        $this->work();
-
-        $this->assertSame([], Journal::$jobs);
-    }
-
-    public function test_oldest_pending_job_time(): void
-    {
-        CarbonImmutable::setTestNow('2026-10-19 10:00:00');
-        RecordingJob::dispatch(1);
-        CarbonImmutable::setTestNow('2026-10-19 11:00:00');
-        RecordingJob::dispatch(2);
-
-        $this->assertSame(CarbonImmutable::parse('2026-10-19 10:00:00')->getTimestamp(), Queue::connection('samsa')->creationTimeOfOldestPendingJob());
-        $this->assertSame(0, Queue::connection('samsa')->reservedSize());
-    }
-
-    public function test_the_fake_captures_queued_jobs(): void
-    {
-        Samsa::fake();
-
-        RecordingJob::dispatch(5, 'k');
-
-        Samsa::assertProduced('laravel-jobs', fn (OutgoingRecord $r) => $r->key === 'k' && $r->eventType === SamsaQueue::EVENT_TYPE);
-    }
-}
+    Samsa::assertProduced('laravel-jobs', fn (OutgoingRecord $r) => $r->key === 'k' && $r->eventType === SamsaQueue::EVENT_TYPE);
+});

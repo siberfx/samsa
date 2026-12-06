@@ -1,8 +1,8 @@
 # Services for the integration test suite:
 #
 #   docker compose up -d
-#   SAMSA_TEST_DB_CONNECTION=mysql DB_DATABASE=samsa_test DB_USERNAME=root vendor/bin/phpunit
-#   SAMSA_TEST_DB_CONNECTION=pgsql DB_PORT=5433 DB_DATABASE=samsa_test DB_USERNAME=postgres DB_PASSWORD=postgres vendor/bin/phpunit
+#   SAMSA_TEST_DB_CONNECTION=mysql DB_DATABASE=samsa_test DB_USERNAME=root vendor/bin/pest
+#   SAMSA_TEST_DB_CONNECTION=pgsql DB_PORT=5433 DB_DATABASE=samsa_test DB_USERNAME=postgres DB_PASSWORD=postgres vendor/bin/pest
 
 services:
   mysql:

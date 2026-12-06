@@ -43,7 +43,7 @@
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^12.0",
+        "pestphp/pest": "^4.7",
         "predis/predis": "^3.7",
         "siberfx/message-bus": "^0.1",
         "symfony/process": "^7.2|^8.0"
@@ -65,11 +65,12 @@
         },
         "files": [
             "tests/Fixtures/Handlers.php",
-            "tests/Fixtures/Bridge.php"
+            "tests/Fixtures/Bridge.php",
+            "tests/Fixtures/MessageBus.php"
         ]
     },
     "scripts": {
-        "test": "vendor/bin/phpunit",
+        "test": "vendor/bin/pest",
         "lint": "vendor/bin/pint",
         "lint:check": "vendor/bin/pint --test",
         "analyse": "vendor/bin/phpstan analyse --memory-limit=1G"
@@ -85,7 +86,10 @@
         }
     },
     "config": {
-        "sort-packages": true
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
     },
     "minimum-stability": "stable",
     "prefer-stable": true

@@ -34,7 +34,7 @@ jobs:
           extensions: pdo_sqlite, pcntl
           coverage: none
       - run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress
-      - run: vendor/bin/phpunit --testsuite Unit,Contract,Feature
+      - run: vendor/bin/pest --testsuite Unit,Contract,Feature
 
   databases:
     name: ${{ matrix.db }} (multi-process)
@@ -74,7 +74,7 @@ jobs:
           extensions: pdo_mysql, pdo_pgsql, pcntl
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
-      - run: vendor/bin/phpunit
+      - run: vendor/bin/pest
         env:
           SAMSA_TEST_DB_CONNECTION: ${{ matrix.db }}
           DB_HOST: 127.0.0.1
@@ -105,7 +105,7 @@ jobs:
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: curl --retry 10 --retry-connrefused -s http://127.0.0.1:8222/healthz
-      - run: vendor/bin/phpunit
+      - run: vendor/bin/pest
         env:
           NATS_HOST: 127.0.0.1
           SAMSA_TEST_DRIVER: nats
@@ -139,7 +139,7 @@ jobs:
           extensions: pdo_pgsql, pcntl, redis
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
-      - run: vendor/bin/phpunit
+      - run: vendor/bin/pest
         env:
           REDIS_HOST: 127.0.0.1
           SAMSA_TEST_DRIVER: redis
@@ -150,7 +150,7 @@ jobs:
           DB_USERNAME: postgres
           DB_PASSWORD: postgres
       - name: Redis suites with predis
-        run: vendor/bin/phpunit tests/Contract/RedisDriverContractTest.php tests/Feature/RedisEndToEndTest.php
+        run: vendor/bin/pest tests/Contract/RedisDriverContractTest.php tests/Feature/RedisEndToEndTest.php
         env:
           REDIS_HOST: 127.0.0.1
           SAMSA_TEST_REDIS_CLIENT: predis

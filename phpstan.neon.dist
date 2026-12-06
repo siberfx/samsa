@@ -6,6 +6,6 @@ parameters:
     paths:
         - src
         # analysed so the StorageDriverContract trait is checked in context
-        - tests/Contract
+        - tests/Support/StorageDriverContractRunner.php
     tmpDir: build/phpstan
     treatPhpDocTypesAsCertain: false

@@ -1,187 +1,127 @@
 <?php
 
-namespace Siberfx\Samsa\Tests\Feature;
-
 use Carbon\CarbonImmutable;
 use Siberfx\MessageBus\Envelope;
-use Siberfx\MessageBus\MessageBusServiceProvider;
 use Siberfx\MessageBus\Stamp\DelayStamp;
 use Siberfx\MessageBus\Stamp\TransportMessageIdStamp;
 use Siberfx\MessageBus\Transport\Serialization\PhpSerializer;
 use Siberfx\MessageBus\Transport\TransportManager;
-use Siberfx\Samsa\Bus\HasPartitionKey;
 use Siberfx\Samsa\Bus\PartitionKeyStamp;
 use Siberfx\Samsa\Bus\SamsaTransport;
 use Siberfx\Samsa\Data\OutgoingRecord;
 use Siberfx\Samsa\Data\Record;
 use Siberfx\Samsa\Facades\Samsa;
-use Siberfx\Samsa\Tests\TestCase;
+use Siberfx\Samsa\Tests\Fixtures\BusOrderPlaced;
+use Siberfx\Samsa\Tests\Fixtures\BusPing;
+use Siberfx\Samsa\Tests\Support\MessageBusTransportCase;
 
-final class BusOrderPlaced implements HasPartitionKey
-{
-    public function __construct(public string $orderId) {}
+uses(MessageBusTransportCase::class);
 
-    public function partitionKey(): string
-    {
-        return "order-{$this->orderId}";
-    }
-}
+test('the samsa driver is registered with message bus', function () {
+    expect($this->app->make(TransportManager::class)->get('events'))->toBeInstanceOf(SamsaTransport::class);
+});
 
-final class BusPing
-{
-    public function __construct(public int $n = 0) {}
-}
+test('send get and ack', function () {
+    $transport = $this->transport();
 
-final class MessageBusTransportTest extends TestCase
-{
-    protected function setUp(): void
-    {
-        if (! class_exists(TransportManager::class)) {
-            $this->markTestSkipped('siberfx/message-bus is not installed (it requires Laravel 13).');
+    $sent = $transport->send(Envelope::wrap(new BusOrderPlaced('o-1')));
+    expect((string) $sent->last(TransportMessageIdStamp::class)?->id)->toMatch('/^\d+:0$/');
+
+    $received = [...$transport->get()];
+
+    expect($received)->toHaveCount(1);
+    expect($received[0]->getMessage())->toBeInstanceOf(BusOrderPlaced::class);
+    expect($received[0]->getMessage()->orderId)->toBe('o-1');
+    expect($transport->getMessageCount())->toBe(1);
+
+    $transport->ack($received[0]);
+
+    expect($transport->getMessageCount())->toBe(0);
+    expect([...$transport->get()])->toBe([]);
+});
+
+test('partition keys come from the message or a stamp', function () {
+    $transport = $this->transport();
+
+    $transport->send(Envelope::wrap(new BusOrderPlaced('o-9')));
+    $transport->send(Envelope::wrap(new BusPing, [new PartitionKeyStamp('custom')]));
+
+    $keys = [];
+
+    foreach ([0, 1] as $p) {
+        foreach (Samsa::storage()->log()->read('bus-events', $p, null, 10) as $record) {
+            $keys[] = $record->key;
+            expect(array_keys($record->payload))->toBe(['body', 'headers']);
         }
-
-        parent::setUp();
-
-        Samsa::createTopic('bus-events', 2);
     }
 
-    protected function getPackageProviders($app): array
-    {
-        return class_exists(MessageBusServiceProvider::class)
-            ? [...parent::getPackageProviders($app), MessageBusServiceProvider::class]
-            : parent::getPackageProviders($app);
+    sort($keys);
+    expect($keys)->toBe(['custom', 'order-o-9']);
+});
+
+test('commits only move over finished records', function () {
+    Samsa::createTopic('single', 1);
+    $transport = new SamsaTransport($this->app, new PhpSerializer, 'single', 'message-bus', null, 10, 30);
+
+    foreach ([1, 2, 3] as $n) {
+        $transport->send(Envelope::wrap(new BusPing($n)));
     }
 
-    protected function defineEnvironment($app): void
-    {
-        parent::defineEnvironment($app);
+    [$first, $second, $third] = [...$transport->get()];
+    $committed = fn () => Samsa::offsets('message-bus', 'single')->committed(0);
 
-        $app['config']->set('message-bus.transports.events', [
-            'driver' => 'samsa',
-            'topic' => 'bus-events',
-            'group' => 'message-bus',
-            'batch_size' => 10,
-        ]);
-    }
+    $transport->ack($second);
+    expect($committed())->toBeNull('the first record is still in flight');
 
-    private function transport(): SamsaTransport
-    {
-        return new SamsaTransport($this->app, new PhpSerializer, 'bus-events', 'message-bus', null, 10, 30);
-    }
+    $transport->reject($first);
+    expect($committed())->toBe('1', 'reject also moves past (message-bus re-sends retries itself)');
 
-    public function test_the_samsa_driver_is_registered_with_message_bus(): void
-    {
-        $this->assertInstanceOf(SamsaTransport::class, $this->app->make(TransportManager::class)->get('events'));
-    }
+    $transport->ack($third);
+    expect($committed())->toBe('2');
+});
 
-    public function test_send_get_and_ack(): void
-    {
-        $transport = $this->transport();
+test('delay stamps go through the delayed store', function () {
+    CarbonImmutable::setTestNow('2026-10-19 10:00:00');
+    $transport = $this->transport();
 
-        $sent = $transport->send(Envelope::wrap(new BusOrderPlaced('o-1')));
-        $this->assertMatchesRegularExpression('/^\d+:0$/', (string) $sent->last(TransportMessageIdStamp::class)?->id);
+    $sent = $transport->send(Envelope::wrap(new BusPing(1), [new DelayStamp(60_000)]));
 
-        $received = [...$transport->get()];
+    expect((string) $sent->last(TransportMessageIdStamp::class)?->id)->toStartWith('delayed:');
+    expect([...$transport->get()])->toBe([]);
 
-        $this->assertCount(1, $received);
-        $this->assertInstanceOf(BusOrderPlaced::class, $received[0]->getMessage());
-        $this->assertSame('o-1', $received[0]->getMessage()->orderId);
-        $this->assertSame(1, $transport->getMessageCount());
+    CarbonImmutable::setTestNow('2026-10-19 10:01:00');
+    Samsa::releaseDelayed();
+    CarbonImmutable::setTestNow();
 
-        $transport->ack($received[0]);
+    // Same instance: it still leases the partitions it claimed above.
+    $received = [...$transport->get()];
+    expect($received)->toHaveCount(1);
+    expect($received[0]->getMessage()->n)->toBe(1);
+});
 
-        $this->assertSame(0, $transport->getMessageCount());
-        $this->assertSame([], [...$transport->get()]);
-    }
+test('listing and finding pending messages', function () {
+    $transport = $this->transport();
+    $sent = $transport->send(Envelope::wrap(new BusPing(7)));
+    $id = (string) $sent->last(TransportMessageIdStamp::class)?->id;
 
-    public function test_partition_keys_come_from_the_message_or_a_stamp(): void
-    {
-        $transport = $this->transport();
+    $all = [...$transport->all()];
+    expect($all)->toHaveCount(1);
+    expect($transport->find($id)?->getMessage()->n)->toBe(7);
+    expect($transport->find('nope'))->toBeNull();
+});
 
-        $transport->send(Envelope::wrap(new BusOrderPlaced('o-9')));
-        $transport->send(Envelope::wrap(new BusPing, [new PartitionKeyStamp('custom')]));
+test('bus records are readable by other groups and faked', function () {
+    $this->transport()->send(Envelope::wrap(new BusPing(3)));
 
-        $keys = [];
+    $types = [];
+    Samsa::subscribe('audit', 'bus-events', function (Record $record) use (&$types) {
+        $types[] = $record->eventType;
+    });
+    Samsa::consumeUntilEmpty('audit', 'bus-events');
 
-        foreach ([0, 1] as $p) {
-            foreach (Samsa::storage()->log()->read('bus-events', $p, null, 10) as $record) {
-                $keys[] = $record->key;
-                $this->assertSame(['body', 'headers'], array_keys($record->payload));
-            }
-        }
+    expect($types)->toBe([BusPing::class]);
 
-        sort($keys);
-        $this->assertSame(['custom', 'order-o-9'], $keys);
-    }
-
-    public function test_commits_only_move_over_finished_records(): void
-    {
-        Samsa::createTopic('single', 1);
-        $transport = new SamsaTransport($this->app, new PhpSerializer, 'single', 'message-bus', null, 10, 30);
-
-        foreach ([1, 2, 3] as $n) {
-            $transport->send(Envelope::wrap(new BusPing($n)));
-        }
-
-        [$first, $second, $third] = [...$transport->get()];
-        $committed = fn () => Samsa::offsets('message-bus', 'single')->committed(0);
-
-        $transport->ack($second);
-        $this->assertNull($committed(), 'the first record is still in flight');
-
-        $transport->reject($first);
-        $this->assertSame('1', $committed(), 'reject also moves past (message-bus re-sends retries itself)');
-
-        $transport->ack($third);
-        $this->assertSame('2', $committed());
-    }
-
-    public function test_delay_stamps_go_through_the_delayed_store(): void
-    {
-        CarbonImmutable::setTestNow('2026-10-19 10:00:00');
-        $transport = $this->transport();
-
-        $sent = $transport->send(Envelope::wrap(new BusPing(1), [new DelayStamp(60_000)]));
-
-        $this->assertStringStartsWith('delayed:', (string) $sent->last(TransportMessageIdStamp::class)?->id);
-        $this->assertSame([], [...$transport->get()]);
-
-        CarbonImmutable::setTestNow('2026-10-19 10:01:00');
-        Samsa::releaseDelayed();
-        CarbonImmutable::setTestNow();
-
-        // Same instance: it still leases the partitions it claimed above.
-        $received = [...$transport->get()];
-        $this->assertCount(1, $received);
-        $this->assertSame(1, $received[0]->getMessage()->n);
-    }
-
-    public function test_listing_and_finding_pending_messages(): void
-    {
-        $transport = $this->transport();
-        $sent = $transport->send(Envelope::wrap(new BusPing(7)));
-        $id = (string) $sent->last(TransportMessageIdStamp::class)?->id;
-
-        $all = [...$transport->all()];
-        $this->assertCount(1, $all);
-        $this->assertSame(7, $transport->find($id)?->getMessage()->n);
-        $this->assertNull($transport->find('nope'));
-    }
-
-    public function test_bus_records_are_readable_by_other_groups_and_faked(): void
-    {
-        $this->transport()->send(Envelope::wrap(new BusPing(3)));
-
-        $types = [];
-        Samsa::subscribe('audit', 'bus-events', function (Record $record) use (&$types) {
-            $types[] = $record->eventType;
-        });
-        Samsa::consumeUntilEmpty('audit', 'bus-events');
-
-        $this->assertSame([BusPing::class], $types);
-
-        Samsa::fake();
-        $this->transport()->send(Envelope::wrap(new BusPing(4)));
-        Samsa::assertProduced('bus-events', fn (OutgoingRecord $r) => $r->eventType === BusPing::class);
-    }
-}
+    Samsa::fake();
+    $this->transport()->send(Envelope::wrap(new BusPing(4)));
+    Samsa::assertProduced('bus-events', fn (OutgoingRecord $r) => $r->eventType === BusPing::class);
+});

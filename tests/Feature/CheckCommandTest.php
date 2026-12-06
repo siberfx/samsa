@@ -1,118 +1,100 @@
 <?php
 
-namespace Siberfx\Samsa\Tests\Feature;
-
 use Siberfx\Samsa\Exceptions\InvalidConfigurationException;
 use Siberfx\Samsa\Facades\Samsa;
 use Siberfx\Samsa\SamsaServiceProvider;
 use Siberfx\Samsa\Support\ConfigValidator;
-use Siberfx\Samsa\Tests\TestCase;
+use Siberfx\Samsa\Tests\Support\CheckCommandCase;
 
-final class CheckCommandTest extends TestCase
-{
-    public function test_a_clean_config_passes(): void
-    {
-        $this->artisan('samsa:check')
-            ->expectsOutputToContain('looks good')
-            ->assertSuccessful();
-    }
+uses(CheckCommandCase::class);
 
-    public function test_inline_nats_credentials_warn_in_production_only(): void
-    {
-        $this->app['config']->set('samsa.drivers.nats.pass', 'inline');
+test('a clean config passes', function () {
+    $this->artisan('samsa:check')
+        ->expectsOutputToContain('looks good')
+        ->assertSuccessful();
+});
 
-        $this->assertSame([], (new ConfigValidator($this->app['config'], 'local'))->warnings());
+test('inline nats credentials warn in production only', function () {
+    $this->app['config']->set('samsa.drivers.nats.pass', 'inline');
 
-        $warnings = (new ConfigValidator($this->app['config'], 'production'))->warnings();
-        $this->assertCount(1, $warnings);
-        $this->assertStringContainsString('NATS_PASS_FILE', $warnings[0]);
+    expect((new ConfigValidator($this->app['config'], 'local'))->warnings())->toBe([]);
 
-        $this->app['config']->set('samsa.drivers.nats.pass_file', '/run/secrets/nats-pass');
-        $this->assertSame([], (new ConfigValidator($this->app['config'], 'production'))->warnings());
-    }
+    $warnings = (new ConfigValidator($this->app['config'], 'production'))->warnings();
+    expect($warnings)->toHaveCount(1);
+    expect($warnings[0])->toContain('NATS_PASS_FILE');
 
-    public function test_strict_mode_fails_on_warnings(): void
-    {
-        $this->app['env'] = 'production';
-        $this->app['config']->set('samsa.drivers.nats.token', 'inline');
+    $this->app['config']->set('samsa.drivers.nats.pass_file', '/run/secrets/nats-pass');
+    expect((new ConfigValidator($this->app['config'], 'production'))->warnings())->toBe([]);
+});
 
-        $this->artisan('samsa:check')->expectsOutputToContain('NATS_TOKEN_FILE')->assertSuccessful();
-        $this->artisan('samsa:check', ['--strict' => true])->assertFailed();
-    }
+test('strict mode fails on warnings', function () {
+    $this->app['env'] = 'production';
+    $this->app['config']->set('samsa.drivers.nats.token', 'inline');
 
-    /**
-     * @return list<string>
-     */
-    private function errors(): array
-    {
-        return $this->app->make(ConfigValidator::class)->errors();
-    }
+    $this->artisan('samsa:check')->expectsOutputToContain('NATS_TOKEN_FILE')->assertSuccessful();
+    $this->artisan('samsa:check', ['--strict' => true])->assertFailed();
+});
 
-    public function test_an_unknown_driver_is_an_error_unless_it_was_extended(): void
-    {
-        config(['samsa.default' => 'kafka']);
-        $this->assertStringContainsString('[kafka]', implode('
-', $this->errors()));
+test('an unknown driver is an error unless it was extended', function () {
+    config(['samsa.default' => 'kafka']);
+    expect(implode('
+', $this->errors()))->toContain('[kafka]');
 
-        Samsa::extend('kafka', fn () => null);
-        $this->assertSame([], $this->errors());
-    }
+    Samsa::extend('kafka', fn () => null);
+    expect($this->errors())->toBe([]);
+});
 
-    public function test_missing_connections_are_errors(): void
-    {
-        config(['samsa.drivers.database.connection' => 'nope']);
-        $this->assertStringContainsString('[nope]', implode('
-', $this->errors()));
+test('missing connections are errors', function () {
+    config(['samsa.drivers.database.connection' => 'nope']);
+    expect(implode('
+', $this->errors()))->toContain('[nope]');
 
-        config(['samsa.default' => 'redis', 'samsa.drivers.redis.connection' => 'missing']);
-        $this->assertStringContainsString('[missing]', implode('
-', $this->errors()));
+    config(['samsa.default' => 'redis', 'samsa.drivers.redis.connection' => 'missing']);
+    expect(implode('
+', $this->errors()))->toContain('[missing]');
 
-        config(['samsa.default' => 'nats', 'samsa.drivers.nats.host' => 'nats://broker', 'samsa.drivers.nats.port' => 70000]);
-        $errors = implode('
+    config(['samsa.default' => 'nats', 'samsa.drivers.nats.host' => 'nats://broker', 'samsa.drivers.nats.port' => 70000]);
+    $errors = implode('
 ', $this->errors());
-        $this->assertStringContainsString('nats.host', $errors);
-        $this->assertStringContainsString('nats.port', $errors);
+    expect($errors)->toContain('nats.host');
+    expect($errors)->toContain('nats.port');
 
-        config(['samsa.drivers.database.connection' => null]); // the migrations are rolled back on it
-    }
+    config(['samsa.drivers.database.connection' => null]); // the migrations are rolled back on it
+});
 
-    public function test_invalid_numbers_and_modes_are_errors(): void
-    {
-        config([
-            'samsa.defaults.partitions' => 0,
-            'samsa.topics' => ['orders' => ['partitions' => -1]],
-            'samsa.consumer.lease_seconds' => 10,
-            'samsa.consumer.heartbeat_seconds' => 6,
-            'samsa.consumer.commit' => 'sometimes',
-            'samsa.retry.max_attempts' => 0,
-        ]);
+test('invalid numbers and modes are errors', function () {
+    config([
+        'samsa.defaults.partitions' => 0,
+        'samsa.topics' => ['orders' => ['partitions' => -1]],
+        'samsa.consumer.lease_seconds' => 10,
+        'samsa.consumer.heartbeat_seconds' => 6,
+        'samsa.consumer.commit' => 'sometimes',
+        'samsa.retry.max_attempts' => 0,
+    ]);
 
-        $errors = implode('
+    $errors = implode('
 ', $this->errors());
 
-        foreach (['defaults.partitions', 'topics.orders.partitions', 'heartbeat_seconds', 'consumer.commit', 'retry.max_attempts'] as $setting) {
-            $this->assertStringContainsString($setting, $errors);
-        }
-
-        $this->artisan('samsa:check')->expectsOutputToContain('heartbeat_seconds')->assertFailed();
+    foreach (['defaults.partitions', 'topics.orders.partitions', 'heartbeat_seconds', 'consumer.commit', 'retry.max_attempts'] as $setting) {
+        expect($errors)->toContain($setting);
     }
 
-    public function test_boot_validation_throws_and_can_be_switched_off(): void
-    {
-        $provider = new SamsaServiceProvider($this->app);
-        $provider->validateConfig(); // the test config is valid
+    $this->artisan('samsa:check')->expectsOutputToContain('heartbeat_seconds')->assertFailed();
+});
 
-        config(['samsa.default' => 'kafka']);
+test('boot validation throws and can be switched off', function () {
+    $provider = new SamsaServiceProvider($this->app);
+    $provider->validateConfig(); // the test config is valid
 
-        try {
-            $provider->validateConfig();
-            $this->fail('An invalid config should throw.');
-        } catch (InvalidConfigurationException $e) {
-            $this->assertStringContainsString('samsa.default is [kafka]', $e->getMessage());
-        }
+    config(['samsa.default' => 'kafka']);
 
-        config(['samsa.validate_config' => false]);
+    try {
         $provider->validateConfig();
+        $this->fail('An invalid config should throw.');
+    } catch (InvalidConfigurationException $e) {
+        expect($e->getMessage())->toContain('samsa.default is [kafka]');
     }
-}
+
+    config(['samsa.validate_config' => false]);
+    $provider->validateConfig();
+});

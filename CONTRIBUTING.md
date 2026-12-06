@@ -12,7 +12,7 @@ Thanks for helping improve Samsa! Issues and pull requests are welcome at
 
 ```bash
 composer install
-composer test        # PHPUnit on SQLite
+composer test        # Pest on SQLite
 composer lint        # Laravel Pint
 composer analyse     # PHPStan
 ```
@@ -21,8 +21,8 @@ Run the suite against real servers, including the multi-process tests:
 
 ```bash
 docker compose up -d mysql postgres
-SAMSA_TEST_DB_CONNECTION=mysql DB_DATABASE=samsa_test DB_USERNAME=root vendor/bin/phpunit
-SAMSA_TEST_DB_CONNECTION=pgsql DB_PORT=5433 DB_DATABASE=samsa_test DB_USERNAME=postgres DB_PASSWORD=postgres vendor/bin/phpunit
+SAMSA_TEST_DB_CONNECTION=mysql DB_DATABASE=samsa_test DB_USERNAME=root vendor/bin/pest
+SAMSA_TEST_DB_CONNECTION=pgsql DB_PORT=5433 DB_DATABASE=samsa_test DB_USERNAME=postgres DB_PASSWORD=postgres vendor/bin/pest
 ```
 
 ## Pull requests
