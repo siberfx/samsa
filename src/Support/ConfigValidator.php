@@ -41,7 +41,55 @@ final class ConfigValidator
             }
         }
 
+        if ($this->usesDriver('redis')) {
+            $warnings = [...$warnings, ...$this->redisWarnings()];
+        }
+
         return $warnings;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function redisWarnings(): array
+    {
+        $samsa = (array) $this->config->get('samsa.drivers.redis', []);
+        $name = (string) ($samsa['connection'] ?? 'default');
+        $base = (array) $this->config->get("database.redis.{$name}", []);
+
+        $url = (string) ($base['url'] ?? '');
+        $scheme = $samsa['scheme'] ?? $base['scheme'] ?? (str_starts_with($url, 'tls://') || str_starts_with($url, 'rediss://') ? 'tls' : 'tcp');
+        $warnings = [];
+
+        if (! in_array(strtolower((string) $scheme), ['tls', 'rediss'], true)) {
+            $warnings[] = "The Redis connection Samsa uses ([{$name}]) is not encrypted. Set SAMSA_REDIS_SCHEME=tls (or scheme => tls in config/database.php).";
+        }
+
+        $password = $samsa['password'] ?? $base['password'] ?? null;
+
+        if ($password === null || $password === '') {
+            $warnings[] = "The Redis connection Samsa uses ([{$name}]) has no password. Give Samsa its own ACL user (SAMSA_REDIS_USERNAME / SAMSA_REDIS_PASSWORD).";
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Whether a driver is the default or used by a samsa queue connection.
+     */
+    private function usesDriver(string $driver): bool
+    {
+        if ($this->config->get('samsa.default') === $driver) {
+            return true;
+        }
+
+        foreach ((array) $this->config->get('queue.connections', []) as $connection) {
+            if (($connection['driver'] ?? null) === 'samsa' && ($connection['samsa_driver'] ?? null) === $driver) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function inProduction(): bool

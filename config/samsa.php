@@ -44,6 +44,11 @@ return [
 
         'redis' => [
             'connection' => env('SAMSA_REDIS_CONNECTION', 'default'), // a connection from config/database.php
+            // Optional overrides on top of that connection: "tls" for an encrypted
+            // connection (recommended in production) and a dedicated Redis ACL user.
+            'scheme' => env('SAMSA_REDIS_SCHEME'),
+            'username' => env('SAMSA_REDIS_USERNAME'),
+            'password' => env('SAMSA_REDIS_PASSWORD'),
             'prefix' => 'samsa:',
             'dedup_ttl' => 86400,             // seconds a dedup key is remembered
         ],

@@ -34,6 +34,7 @@ use Siberfx\Samsa\Drivers\InMemory\InMemoryDriver;
 use Siberfx\Samsa\Drivers\Nats\NatsConnection;
 use Siberfx\Samsa\Drivers\Nats\NatsDriver;
 use Siberfx\Samsa\Drivers\Redis\RedisConnection;
+use Siberfx\Samsa\Drivers\Redis\RedisConnectionFactory;
 use Siberfx\Samsa\Drivers\Redis\RedisDriver;
 use Siberfx\Samsa\Producer\Producer;
 use Siberfx\Samsa\Producer\TopicRegistry;
@@ -175,7 +176,14 @@ class SamsaManager extends Manager
 
         $config = (array) $this->config->get('samsa.drivers.redis', []);
 
-        $connection = $this->container->make('redis')->connection($config['connection'] ?? 'default');
+        $name = (string) ($config['connection'] ?? 'default');
+        $overrides = RedisConnectionFactory::overrides($config);
+
+        // With scheme/username/password overrides Samsa opens its own connection
+        // from the named one, so TLS and a dedicated ACL user stay Samsa's business.
+        $connection = $overrides === []
+            ? $this->container->make('redis')->connection($name)
+            : RedisConnectionFactory::connect($this->config, $name, $overrides);
 
         if (! $connection instanceof PhpRedisConnection && ! $connection instanceof PredisConnection) {
             throw new InvalidArgumentException('The Redis Streams driver needs a phpredis or predis connection.');

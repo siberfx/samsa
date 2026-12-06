@@ -58,6 +58,9 @@ This page documents every key in `config/samsa.php`.
 
     'redis' => [
         'connection' => env('SAMSA_REDIS_CONNECTION', 'default'), // from config/database.php
+        'scheme'     => env('SAMSA_REDIS_SCHEME'),   // overrides on top of it: "tls" in production
+        'username'   => env('SAMSA_REDIS_USERNAME'), // a dedicated ACL user
+        'password'   => env('SAMSA_REDIS_PASSWORD'),
         'prefix'     => 'samsa:',
         'dedup_ttl'  => 86400,  // seconds a dedup key is remembered
     ],
@@ -224,6 +227,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_DRIVER` | `database` | `default` |
 | `SAMSA_DB_CONNECTION` | app default | Database driver |
 | `SAMSA_REDIS_CONNECTION` | `default` | Redis driver |
+| `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |

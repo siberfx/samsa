@@ -55,6 +55,9 @@ SAMSA_REDIS_CONNECTION=samsa
 // config/samsa.php
 'redis' => [
     'connection' => env('SAMSA_REDIS_CONNECTION', 'default'),
+    'scheme'     => env('SAMSA_REDIS_SCHEME'),    // "tls" in production
+    'username'   => env('SAMSA_REDIS_USERNAME'),  // a dedicated Redis ACL user
+    'password'   => env('SAMSA_REDIS_PASSWORD'),
     'prefix'     => 'samsa:',  // every Samsa key starts with this
     'dedup_ttl'  => 86400,     // seconds a dedup key is remembered
 ],
@@ -65,6 +68,20 @@ php artisan samsa:topic:create orders --partitions=8 --driver=redis
 ```
 
 Samsa sends raw commands, so the Redis connection's own key `prefix` option doesn't apply to Samsa's keys. Only `samsa.drivers.redis.prefix` does.
+
+## Security
+
+Everything Samsa keeps (records, offsets, leases, dead letters and delayed records) lives under one key prefix. Anyone who can reach that Redis server with a password can read or rewrite all of it. In production:
+
+- **Encrypt the connection.** Set `SAMSA_REDIS_SCHEME=tls` (or `scheme => 'tls'` / a `tls://` URL on the Laravel connection). With phpredis, pass certificate options through the connection's `context` key in `config/database.php`.
+- **Give Samsa its own ACL user**, limited to its prefix and the commands it needs:
+
+  ```
+  ACL SETUSER samsa on >long-random-password ~samsa:* resetchannels -@all +@read +@write +@stream +@scripting +@keyspace -flushall -flushdb -keys
+  ```
+
+  Then set `SAMSA_REDIS_USERNAME=samsa` and `SAMSA_REDIS_PASSWORD=...`. Samsa uses these instead of the Laravel connection's credentials, and opens its own connection from the named one.
+- `php artisan samsa:check` warns in production when the connection Samsa uses is unencrypted or has no password.
 
 ## How Samsa maps to Redis
 
