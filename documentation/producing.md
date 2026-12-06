@@ -227,6 +227,19 @@ If ordering matters, the safe way to change the count is to create a new topic, 
 - Version your payloads (`schema_version` header) and only ever *add* fields. Consumers should ignore fields they don't know.
 - Keep records small (under ~100 KB). Store large blobs elsewhere and reference them.
 
+## Rate limiting
+
+A runaway loop or an event storm can flood the log store. Cap producing in `config/samsa.php`:
+
+```php
+'producer' => [
+    'rate_limit'        => env('SAMSA_PRODUCE_RATE_LIMIT'), // records per second, all topics; null = unlimited
+    'topic_rate_limits' => ['broadcasts' => 500],           // per topic
+],
+```
+
+Records are counted per one-second window in the default cache store. With a shared store (Redis, database) the limit holds across all processes; with `array` it is per process. A produce that would exceed a limit throws `Siberfx\Samsa\Exceptions\RateLimitExceededException` and writes nothing. A batch counts every record and is accepted or rejected as a whole. Releasing delayed records and retrying dead letters are not limited.
+
 ## Errors
 
 | Exception | When |

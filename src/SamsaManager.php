@@ -37,6 +37,7 @@ use Siberfx\Samsa\Drivers\Redis\RedisConnection;
 use Siberfx\Samsa\Drivers\Redis\RedisConnectionFactory;
 use Siberfx\Samsa\Drivers\Redis\RedisDriver;
 use Siberfx\Samsa\Producer\Producer;
+use Siberfx\Samsa\Producer\RateLimiter;
 use Siberfx\Samsa\Producer\TopicRegistry;
 use Siberfx\Samsa\Support\Redactor;
 
@@ -230,7 +231,13 @@ class SamsaManager extends Manager
 
         $db = $this->container->bound('db') ? $this->container->make(DatabaseManager::class) : null;
 
-        return new Client($name, $driver, $producer, $topics, $db, $delayed);
+        $rateLimiter = RateLimiter::fromConfig(
+            $this->container->bound(CacheFactory::class) ? $this->container->make(CacheFactory::class)->store() : null,
+            $name,
+            (array) $this->config->get('samsa.producer', []),
+        );
+
+        return new Client($name, $driver, $producer, $topics, $db, $delayed, $rateLimiter);
     }
 
     private function serializer(): Serializer

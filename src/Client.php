@@ -21,6 +21,7 @@ use Siberfx\Samsa\Exceptions\CrossConnectionTransactionException;
 use Siberfx\Samsa\Exceptions\SamsaException;
 use Siberfx\Samsa\Producer\PendingRecord;
 use Siberfx\Samsa\Producer\Producer;
+use Siberfx\Samsa\Producer\RateLimiter;
 use Siberfx\Samsa\Producer\TopicRegistry;
 
 /**
@@ -36,6 +37,7 @@ class Client
         private readonly TopicRegistry $topics,
         private readonly ?DatabaseManager $db = null,
         private readonly ?DelayedStore $delayed = null,
+        private readonly ?RateLimiter $rateLimiter = null,
     ) {}
 
     /**
@@ -89,6 +91,7 @@ class Client
         ?string $eventType = null,
     ): RecordMetadata {
         $this->guardCrossConnectionTransaction();
+        $this->rateLimiter?->hit($topic);
 
         return $this->producer->produce($topic, new OutgoingRecord(
             key: $key === null ? null : (string) $key,
@@ -106,6 +109,7 @@ class Client
     public function produceBatch(string $topic, array $records): array
     {
         $this->guardCrossConnectionTransaction();
+        $this->rateLimiter?->hit($topic, count($records));
 
         return $this->producer->produceBatch($topic, $records);
     }

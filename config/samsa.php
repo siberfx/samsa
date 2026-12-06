@@ -84,6 +84,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Producing
+    |--------------------------------------------------------------------------
+    |
+    | rate_limit caps records per second across all topics, topic_rate_limits
+    | per topic (counted in the default cache store, so shared across processes
+    | when it is Redis, database, ...). Over the limit, produce() throws a
+    | RateLimitExceededException. Releasing delayed records and retrying dead
+    | letters are not limited.
+    |
+    */
+
+    'producer' => [
+        'rate_limit' => env('SAMSA_PRODUCE_RATE_LIMIT'), // null = unlimited
+        'topic_rate_limits' => [
+            // 'broadcasts' => 500,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Consumers
     |--------------------------------------------------------------------------
     */
