@@ -28,7 +28,7 @@ final class NatsConnection
     private ?Client $client = null;
 
     /**
-     * @param  array{host?: string, port?: int, user?: ?string, pass?: ?string, token?: ?string, timeout?: float, reconnect?: bool, storage?: string, replicas?: int, prefix?: string, duplicate_window?: int}  $config
+     * @param  array{host?: string, port?: int, user?: ?string, pass?: ?string, token?: ?string, user_file?: ?string, pass_file?: ?string, token_file?: ?string, timeout?: float, reconnect?: bool, storage?: string, replicas?: int, prefix?: string, duplicate_window?: int}  $config
      */
     public function __construct(private readonly array $config = []) {}
 
@@ -157,15 +157,53 @@ final class NatsConnection
 
     public function client(): Client
     {
-        return $this->client ??= new Client(new Configuration(
+        return $this->client ??= new Client($this->configuration());
+    }
+
+    public function configuration(): Configuration
+    {
+        $credentials = $this->credentials();
+
+        return new Configuration(
             host: (string) ($this->config['host'] ?? '127.0.0.1'),
             port: (int) ($this->config['port'] ?? 4222),
-            user: $this->config['user'] ?? null,
-            pass: $this->config['pass'] ?? null,
-            token: $this->config['token'] ?? null,
+            user: $credentials['user'],
+            pass: $credentials['pass'],
+            token: $credentials['token'],
             reconnect: (bool) ($this->config['reconnect'] ?? true),
             timeout: (float) ($this->config['timeout'] ?? 1.0),
-        ));
+        );
+    }
+
+    /**
+     * user / pass / token, each from its *_file when one is configured (the
+     * Docker/Kubernetes secrets pattern), otherwise from the inline value.
+     *
+     * @return array{user: ?string, pass: ?string, token: ?string}
+     */
+    public function credentials(): array
+    {
+        $credentials = [];
+
+        foreach (['user', 'pass', 'token'] as $name) {
+            $file = $this->config[$name.'_file'] ?? null;
+            $value = is_string($file) && $file !== '' ? self::readSecret($file, $name) : ($this->config[$name] ?? null);
+            $credentials[$name] = $value === null || $value === '' ? null : (string) $value;
+        }
+
+        /** @var array{user: ?string, pass: ?string, token: ?string} */
+        return $credentials;
+    }
+
+    private static function readSecret(string $path, string $name): string
+    {
+        $contents = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+
+        if ($contents === false) {
+            throw new DriverException("The NATS {$name}_file [{$path}] does not exist or is not readable.");
+        }
+
+        return trim($contents);
     }
 
     /**

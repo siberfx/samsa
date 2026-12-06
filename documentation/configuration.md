@@ -45,6 +45,9 @@ This page documents every key in `config/samsa.php`.
         'user'      => env('NATS_USER'),
         'pass'      => env('NATS_PASS'),
         'token'     => env('NATS_TOKEN'),
+        'user_file'  => env('NATS_USER_FILE'),  // secret files win over the inline values
+        'pass_file'  => env('NATS_PASS_FILE'),
+        'token_file' => env('NATS_TOKEN_FILE'),
         'timeout'   => 1.0,          // connect/request timeout in seconds
         'reconnect' => true,
         'storage'   => 'file',       // file | memory — JetStream storage for new streams
@@ -224,3 +227,4 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |
+| `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` | — | NATS driver auth, read from secret files |

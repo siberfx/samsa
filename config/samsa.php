@@ -29,6 +29,11 @@ return [
             'user' => env('NATS_USER'),
             'pass' => env('NATS_PASS'),
             'token' => env('NATS_TOKEN'),
+            // Read credentials from files instead (e.g. /run/secrets/nats-pass), so they
+            // never end up in bootstrap/cache/config.php. A file wins over the inline value.
+            'user_file' => env('NATS_USER_FILE'),
+            'pass_file' => env('NATS_PASS_FILE'),
+            'token_file' => env('NATS_TOKEN_FILE'),
             'timeout' => 1.0,
             'reconnect' => true,
             'storage' => 'file',              // file | memory, for streams Samsa creates

@@ -31,6 +31,7 @@ Every command accepts `--driver=` to target a non-default driver.
 | `samsa:seek {group} {topic} --to= [--partition=] [--dry-run]` | Move a group's offsets. See [Replay and seek](consuming.md#replay-and-seek) |
 | `samsa:groups` | All groups with their topics, members and total lag |
 | **Inspection** | |
+| `samsa:check [--strict]` | Validate the config; warn about settings that are unsafe in production |
 | `samsa:status [--group=] [--topic=] [--partition=] [--json]` | Per-partition latest offset, committed offset, lag, owner, lease expiry |
 | **Dead letters** | |
 | `samsa:failed [--group=] [--topic=]` | List dead letters |

@@ -63,6 +63,10 @@ SAMSA_DRIVER=nats
 NATS_HOST=127.0.0.1
 NATS_PORT=4222
 # NATS_USER= / NATS_PASS=  or  NATS_TOKEN=
+# or, better in production, read them from secret files:
+# NATS_USER_FILE=/run/secrets/nats-user
+# NATS_PASS_FILE=/run/secrets/nats-pass
+# NATS_TOKEN_FILE=/run/secrets/nats-token
 ```
 
 ```php
@@ -73,6 +77,9 @@ NATS_PORT=4222
     'user'             => env('NATS_USER'),
     'pass'             => env('NATS_PASS'),
     'token'            => env('NATS_TOKEN'),
+    'user_file'        => env('NATS_USER_FILE'),  // a file wins over the inline value
+    'pass_file'        => env('NATS_PASS_FILE'),
+    'token_file'       => env('NATS_TOKEN_FILE'),
     'timeout'          => 1.0,      // seconds per request
     'reconnect'        => true,
     'storage'          => 'file',   // file | memory, for streams Samsa creates
@@ -164,6 +171,7 @@ Run three NATS servers with JetStream and set `'replicas' => 3`. Every topic str
 ## Security
 
 - Use credentials: user/pass or a token.
+- Prefer `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` over inline values. `php artisan config:cache` writes every inline value into `bootstrap/cache/config.php`, so anyone who can read that file can read the credentials. A file path is resolved when the connection opens, so the secret never reaches the config cache. `samsa:check` warns about inline credentials in production.
 - Restrict Samsa's user to `{prefix}.>`, `{prefix}-state.>` and the `$JS.API.>` requests for its streams.
 - Enable TLS for any connection that leaves the host.
 

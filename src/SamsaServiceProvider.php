@@ -18,6 +18,7 @@ use Siberfx\Samsa\Idempotency\OnlyOnce;
 use Siberfx\Samsa\Producer\DefaultPartitioner;
 use Siberfx\Samsa\Queue\SamsaConnector;
 use Siberfx\Samsa\Serialization\JsonSerializer;
+use Siberfx\Samsa\Support\ConfigValidator;
 
 class SamsaServiceProvider extends ServiceProvider
 {
@@ -43,6 +44,8 @@ class SamsaServiceProvider extends ServiceProvider
             $app['config']->get('samsa.drivers.database.connection'),
             (string) $app['config']->get('samsa.drivers.database.table_prefix', ''),
         ));
+
+        $this->app->bind(ConfigValidator::class, fn ($app) => new ConfigValidator($app['config'], (string) $app->environment()));
 
         $this->app->singleton(EventPublisher::class, fn ($app) => new EventPublisher(
             $app,
@@ -71,6 +74,7 @@ class SamsaServiceProvider extends ServiceProvider
         ], 'samsa-migrations');
 
         $this->commands([
+            Console\CheckCommand::class,
             Console\ConsumeCommand::class,
             Console\RestartCommand::class,
             Console\ProduceCommand::class,
