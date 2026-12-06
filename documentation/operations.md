@@ -141,6 +141,8 @@ Watch these signals:
 | Worker restarts | Supervisor logs, `WorkerStopping` event | Frequent restarts (crash loop) |
 | Produce errors | `QueryException` / `DriverException` in your error tracker | Any |
 
+A dedicated log channel (`SAMSA_LOG_CHANNEL`, see [Configuration → Logging](configuration.md#logging)) records retries, dead letters, rebalances and lost leases, and optionally every produce and consume, with correlation IDs and without payloads.
+
 Example: a health endpoint for your uptime monitor:
 
 ```php

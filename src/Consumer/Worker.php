@@ -234,7 +234,9 @@ final class Worker
      */
     private function processWithBatchHandler(string $group, array $records, BatchHandler $handler, RetryPolicy $policy, WorkerOptions $options): string
     {
+        $started = hrtime(true);
         $error = $this->attempt($group, $records, fn (array $batch) => $handler->handleBatch($batch), $policy, $options);
+        $perRecordMs = (hrtime(true) - $started) / 1e6 / count($records);
 
         if ($error !== null) {
             // Isolate the failing records: run them one by one, each with its own retries.
@@ -243,7 +245,7 @@ final class Worker
             }
         } else {
             foreach ($records as $record) {
-                $this->events?->dispatch(new RecordConsumed($group, $record));
+                $this->events?->dispatch(new RecordConsumed($group, $record, $perRecordMs));
             }
         }
 
@@ -260,10 +262,11 @@ final class Worker
             default => fn (array $batch) => $handler->handle($batch[0]),
         };
 
+        $started = hrtime(true);
         $error = $this->attempt($group, [$record], $invoke, $policy, $options);
 
         if ($error === null) {
-            $this->events?->dispatch(new RecordConsumed($group, $record));
+            $this->events?->dispatch(new RecordConsumed($group, $record, (hrtime(true) - $started) / 1e6));
 
             return;
         }

@@ -110,6 +110,27 @@ return [
         'redact_fields' => ['password', 'token', 'secret', 'api_key'],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Logging
+    |--------------------------------------------------------------------------
+    |
+    | Write Samsa's events to a dedicated log channel (define it in
+    | config/logging.php). Only metadata is logged, never payloads; header
+    | values whose key contains a redact_fields word are masked.
+    |
+    */
+
+    'logging' => [
+        'channel' => env('SAMSA_LOG_CHANNEL'), // null = off
+        'level' => env('SAMSA_LOG_LEVEL', 'info'), // for produces and consumes
+        'log_produces' => false,
+        'log_consumes' => false,
+        'log_failures' => true,               // retries (warning) and dead letters (error)
+        'log_rebalances' => true,             // partition assigned / revoked / lost, worker stopping
+        'redact_fields' => ['password', 'token', 'secret', 'api_key'],
+    ],
+
     'schedule' => [
         'prune' => env('SAMSA_SCHEDULE_PRUNE', true),
         // null = run samsa:release-delayed every second when a queue connection uses the samsa driver

@@ -9,5 +9,6 @@ final readonly class RecordConsumed
     public function __construct(
         public string $group,
         public Record $record,
+        public ?float $durationMs = null,
     ) {}
 }

@@ -15,6 +15,7 @@ use Siberfx\Samsa\Consumer\SubscriptionRegistry;
 use Siberfx\Samsa\Contracts\Partitioner;
 use Siberfx\Samsa\Contracts\Serializer;
 use Siberfx\Samsa\Idempotency\OnlyOnce;
+use Siberfx\Samsa\Logging\SamsaLogger;
 use Siberfx\Samsa\Producer\DefaultPartitioner;
 use Siberfx\Samsa\Queue\SamsaConnector;
 use Siberfx\Samsa\Serialization\JsonSerializer;
@@ -45,6 +46,11 @@ class SamsaServiceProvider extends ServiceProvider
             (string) $app['config']->get('samsa.drivers.database.table_prefix', ''),
         ));
 
+        $this->app->singleton(SamsaLogger::class, fn ($app) => new SamsaLogger(
+            $app['log'],
+            (array) $app['config']->get('samsa.logging', []),
+        ));
+
         $this->app->bind(ConfigValidator::class, fn ($app) => new ConfigValidator($app['config'], (string) $app->environment()));
 
         $this->app->singleton(EventPublisher::class, fn ($app) => new EventPublisher(
@@ -58,6 +64,7 @@ class SamsaServiceProvider extends ServiceProvider
     {
         $this->registerQueueDriver();
         $this->registerEventBridge();
+        $this->registerLogging();
         $this->registerMessageBusTransport();
 
         if (! $this->app->runningInConsole()) {
@@ -125,6 +132,15 @@ class SamsaServiceProvider extends ServiceProvider
         $this->callAfterResolving(Dispatcher::class, function (Dispatcher $events) {
             $events->listen('*', fn (string $event, array $payload) => $this->app->make(EventPublisher::class)->handleDispatched($event, $payload));
         });
+    }
+
+    private function registerLogging(): void
+    {
+        if (! $this->app['config']->get('samsa.logging.channel')) {
+            return;
+        }
+
+        $this->callAfterResolving(Dispatcher::class, fn (Dispatcher $events) => $this->app->make(SamsaLogger::class)->subscribe($events));
     }
 
     private function registerMessageBusTransport(): void

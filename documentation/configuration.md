@@ -155,6 +155,22 @@ If disabled, a record that exhausts its retries **stops the worker** with an exc
 
 `redact_fields` lists words. Any payload or header value whose key contains one of them (case-insensitive, at any depth) is stored as `[REDACTED]`. A redacted dead letter carries a `samsa-redacted` header, and `samsa:failed:retry` refuses it: retrying would produce the masked values. Set `[]` to store records unchanged.
 
+## Logging
+
+```php
+'logging' => [
+    'channel'        => env('SAMSA_LOG_CHANNEL'),     // null = off
+    'level'          => env('SAMSA_LOG_LEVEL', 'info'), // for produces and consumes
+    'log_produces'   => false,
+    'log_consumes'   => false,
+    'log_failures'   => true,   // retries (warning) and dead letters (error)
+    'log_rebalances' => true,   // partition assigned / revoked / lost, worker stopping
+    'redact_fields'  => ['password', 'token', 'secret', 'api_key'],
+],
+```
+
+Point `SAMSA_LOG_CHANNEL` at a channel in `config/logging.php` (for example a `daily` channel writing `storage/logs/samsa.log`) to keep Samsa's traffic apart from application logs. Each entry carries the topic, partition, offset, key, group, member, `message_id`, the `correlation_id` header when present, and the consume duration. Payloads are never logged. Header values whose key contains a `redact_fields` word are masked.
+
 ## Schedule
 
 ```php
@@ -236,6 +252,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
 | `SAMSA_DEAD_LETTER_TTL` | `604800` | `dead_letter.ttl_seconds` |
+| `SAMSA_LOG_CHANNEL` / `SAMSA_LOG_LEVEL` | — / `info` | `logging` |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |
 | `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` | — | NATS driver auth, read from secret files |
