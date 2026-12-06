@@ -90,6 +90,7 @@ class SamsaServiceProvider extends ServiceProvider
 
         $this->commands([
             Console\CheckCommand::class,
+            Console\HealthCommand::class,
             Console\ConsumeCommand::class,
             Console\RestartCommand::class,
             Console\ProduceCommand::class,

@@ -32,6 +32,7 @@ Every command accepts `--driver=` to target a non-default driver.
 | `samsa:groups` | All groups with their topics, members and total lag |
 | **Inspection** | |
 | `samsa:check [--strict]` | Validate the config; warn about settings that are unsafe in production |
+| `samsa:health [--max-lag=] [--max-dead-letters=] [--strict] [--json] [--watch]` | Config, driver reachability, topics, lag, dead letters, delayed records; exits 1 when unhealthy |
 | `samsa:status [--group=] [--topic=] [--partition=] [--json]` | Per-partition latest offset, committed offset, lag, owner, lease expiry; delayed records per topic |
 | `samsa:status --delayed [--topic=] [--json]` | Delayed records waiting per topic (`Samsa::delayed()->count($topic)`) |
 | **Dead letters** | |
@@ -143,6 +144,24 @@ Watch these signals:
 | Produce errors | `QueryException` / `DriverException` in your error tracker | Any |
 
 A dedicated log channel (`SAMSA_LOG_CHANNEL`, see [Configuration → Logging](configuration.md#logging)) records retries, dead letters, rebalances and lost leases, and optionally every produce and consume, with correlation IDs and without payloads.
+
+`php artisan samsa:health` runs the important checks in one go and exits with `1` when something is wrong, so it fits a deploy script, a CI smoke test, a Kubernetes probe or a cron-based alert:
+
+```bash
+php artisan samsa:health                                  # config, driver, topics, lag, dead letters, delayed
+php artisan samsa:health --max-lag=10000 --max-dead-letters=0 --json
+php artisan samsa:health --watch --interval=30            # keep checking, e.g. in a tmux pane
+```
+
+| Check | Fails when | Warns when |
+|---|---|---|
+| config | `samsa:check` finds errors | it finds production warnings |
+| driver | the storage can't be reached | |
+| topic [name] | a topic declared in `samsa.topics` or used by a subscription is missing | |
+| group [g] on [t] | lag is above `--max-lag` | a partition has lag but no worker owns it |
+| dead letters | more than `--max-dead-letters` are stored | |
+
+With `--strict`, warnings fail too.
 
 Example: a health endpoint for your uptime monitor:
 
