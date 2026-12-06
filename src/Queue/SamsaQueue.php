@@ -36,8 +36,14 @@ class SamsaQueue extends Queue implements ClearableQueue, QueueContract
     /** @var array<string, array<int, ?string>> */
     private array $positions = [];
 
+    private int $jobsPopped = 0;
+
+    private ?float $startedAt = null;
+
+    private ?string $stopReason = null;
+
     /**
-     * @param  array{topic?: string, group?: string, samsa_driver?: ?string, lease_seconds?: int, after_commit?: ?bool}  $connectionConfig
+     * @param  array{topic?: string, group?: string, samsa_driver?: ?string, lease_seconds?: int, after_commit?: ?bool, max_jobs?: ?int, max_time?: ?int, max_memory?: ?int}  $connectionConfig
      */
     public function __construct(Container $container, private readonly array $connectionConfig)
     {
@@ -151,6 +157,14 @@ class SamsaQueue extends Queue implements ClearableQueue, QueueContract
 
     public function pop($queue = null): ?JobContract
     {
+        $this->startedAt ??= microtime(true);
+
+        if ($this->limitReached()) {
+            $this->stopWorker();
+
+            return null;
+        }
+
         $topic = $this->topicFor($queue);
         $manager = $this->manager($topic);
 
@@ -164,6 +178,8 @@ class SamsaQueue extends Queue implements ClearableQueue, QueueContract
             $records = $log->read($topic, $partition, $this->positions[$topic][$partition] ?? null, 1);
 
             if ($records !== []) {
+                $this->jobsPopped++;
+
                 return new SamsaJob($this->container, $this, $records[0], $this->connectionName, $this->getQueue($queue));
             }
         }
@@ -235,6 +251,52 @@ class SamsaQueue extends Queue implements ClearableQueue, QueueContract
             $this->releaseLeases();
         } catch (\Throwable) {
             // The connection may already be gone during shutdown; leases expire on their own.
+        }
+    }
+
+    /**
+     * Why this connection stopped handing out jobs (max-jobs, max-time or
+     * max-memory), or null while it is still running.
+     */
+    public function stopReason(): ?string
+    {
+        return $this->stopReason;
+    }
+
+    /**
+     * Package-level process limits from the connection config, on top of
+     * queue:work's own --max-jobs / --max-time / --memory.
+     */
+    private function limitReached(): bool
+    {
+        $maxJobs = $this->connectionConfig['max_jobs'] ?? null;
+        $maxTime = $this->connectionConfig['max_time'] ?? null;
+        $maxMemory = $this->connectionConfig['max_memory'] ?? null;
+
+        $this->stopReason ??= match (true) {
+            $maxJobs !== null && $this->jobsPopped >= (int) $maxJobs => 'max-jobs',
+            $maxTime !== null && microtime(true) - (float) $this->startedAt >= (int) $maxTime => 'max-time',
+            $maxMemory !== null && memory_get_usage(true) / 1024 / 1024 >= (int) $maxMemory => 'max-memory',
+            default => null,
+        };
+
+        return $this->stopReason !== null;
+    }
+
+    /**
+     * Hand the partitions over and ask a running queue:work to exit, so the
+     * process manager starts a fresh one.
+     */
+    private function stopWorker(): void
+    {
+        $this->releaseLeases();
+
+        if ($this->container->resolved('queue.worker')) {
+            $worker = $this->container->make('queue.worker');
+
+            if (property_exists($worker, 'shouldQuit')) {
+                $worker->shouldQuit = true;
+            }
         }
     }
 

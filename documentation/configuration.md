@@ -237,6 +237,9 @@ To run Laravel jobs on Samsa, add a connection to `config/queue.php`:
     'after_commit' => false,
     'lease_seconds' => 90,          // a job must finish within its lease
     'samsa_driver'  => null,        // null = samsa.default
+    'max_jobs'      => null,        // stop the queue:work process after this many jobs
+    'max_time'      => null,        // ... after this many seconds
+    'max_memory'    => null,        // ... once it uses this many MB
 ],
 ```
 

@@ -49,6 +49,9 @@ Add a connection to `config/queue.php`:
         'after_commit'  => false,
         'lease_seconds' => 90,              // a job must finish within its lease (see Workers)
         'samsa_driver'  => null,            // null = samsa.default
+        'max_jobs'      => null,            // process limits, see Workers
+        'max_time'      => null,            // seconds
+        'max_memory'    => null,            // MB
     ],
 ],
 ```
@@ -166,6 +169,8 @@ php artisan queue:work samsa --queue=laravel-jobs --tries=3 --max-time=3600
 ```
 
 Each `queue:work` process joins the connection's group and gets a fair share of partitions, exactly like `samsa:consume`. All the usual flags work (`--once`, `--stop-when-empty`, `--max-jobs`, `--memory`, `--timeout`), as do `queue:restart` and Supervisor configs.
+
+**Process limits.** `max_jobs`, `max_time` (seconds) and `max_memory` (MB) on the connection are a safety net for workers started without `--max-jobs` / `--max-time` / `--memory`. When a limit is reached, the connection stops handing out jobs, releases its partitions so another worker takes over at once, and asks `queue:work` to exit. Your process manager then starts a fresh process, which keeps memory leaks from building up.
 
 Parallelism is capped at the partition count. Eight partitions with twenty workers means twelve idle workers.
 

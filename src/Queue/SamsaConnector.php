@@ -17,7 +17,7 @@ final class SamsaConnector implements ConnectorInterface
      */
     public function connect(array $config): Queue
     {
-        /** @var array{topic?: string, group?: string, samsa_driver?: ?string, lease_seconds?: int} $config */
+        /** @var array{topic?: string, group?: string, samsa_driver?: ?string, lease_seconds?: int, max_jobs?: ?int, max_time?: ?int, max_memory?: ?int} $config */
         $queue = new SamsaQueue($this->container, $config);
 
         // Hand partitions over immediately when queue:work stops gracefully.

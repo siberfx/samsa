@@ -63,6 +63,34 @@ final class QueueDriverTest extends TestCase
         $this->assertSame(0, Queue::connection('samsa')->size(), 'handled jobs are committed');
     }
 
+    public function test_the_max_jobs_limit_stops_the_worker_and_hands_partitions_over(): void
+    {
+        config(['queue.connections.samsa.max_jobs' => 2]);
+
+        foreach (range(1, 3) as $n) {
+            RecordingJob::dispatch($n, 'same-key');
+        }
+
+        $this->work();
+
+        $this->assertSame([1, 2], Journal::$jobs);
+        $this->assertSame('max-jobs', Queue::connection('samsa')->stopReason());
+        $this->assertTrue($this->app->make('queue.worker')->shouldQuit, 'queue:work is asked to exit');
+        $owners = array_map(fn ($lease) => $lease->memberId, Samsa::storage()->leases()->leases('laravel-queue', 'laravel-jobs'));
+        $this->assertSame([], array_filter($owners), 'leases are released');
+        $this->assertSame(1, Queue::connection('samsa')->size(), 'the third job waits for the next process');
+    }
+
+    public function test_the_max_time_limit_stops_handing_out_jobs(): void
+    {
+        config(['queue.connections.samsa.max_time' => 0]);
+
+        RecordingJob::dispatch(1);
+
+        $this->assertNull(Queue::connection('samsa')->pop());
+        $this->assertSame('max-time', Queue::connection('samsa')->stopReason());
+    }
+
     public function test_jobs_with_the_same_key_run_in_dispatch_order(): void
     {
         foreach (range(1, 20) as $n) {
