@@ -91,7 +91,7 @@ The message is serialized with the transport's configured message-bus serializer
 
 ## Ordering: partition keys
 
-Without a key, messages are spread round-robin. To keep the messages for one entity in order, give them a key. You can do it on the message:
+Without a key, messages are spread randomly across partitions. To keep the messages for one entity in order, give them a key. You can do it on the message:
 
 ```php
 use Siberfx\Samsa\Bus\HasPartitionKey;

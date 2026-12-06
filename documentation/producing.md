@@ -58,7 +58,7 @@ Use a non-default driver with `Samsa::driver('nats')->topic('orders')->...`.
 The key decides the partition, and so the ordering:
 
 - **Same key → same partition → strict order** for that key.
-- **`null` key → round-robin**, with no ordering guarantee and the most even load.
+- **`null` key → a random partition per record**, with no ordering guarantee and an even load. The default partitioner keeps no state, so long-running processes (Octane, workers) behave the same as short ones.
 
 ```php
 Samsa::produce('orders', $placed,  key: "order-{$id}");

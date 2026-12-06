@@ -77,7 +77,7 @@ The job payload is Laravel's standard queue payload, so job middleware, `ShouldB
 
 ## Ordering jobs per key
 
-By default jobs have no key and are spread round-robin. Add a `samsaKey()` method to run jobs **for the same entity strictly in order, one at a time**:
+By default jobs have no key and are spread randomly across partitions. Add a `samsaKey()` method to run jobs **for the same entity strictly in order, one at a time**:
 
 ```php
 final class SyncInventory implements ShouldQueue

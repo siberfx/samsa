@@ -65,7 +65,7 @@ So **all records with the same key go to the same partition, in the order they w
 | `accounts` | account ID | balance changes for one account are applied in sequence |
 | `page-views` | none (`null`) | order doesn't matter; spread load evenly |
 
-Records with a `null` key are spread round-robin and have no ordering guarantee.
+Records with a `null` key go to a random partition each and have no ordering guarantee.
 
 > **Hot keys:** a single very busy key (one tenant producing 90% of traffic) always lands on one partition, and therefore on one worker. Choose a key with enough distinct values.
 

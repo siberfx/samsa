@@ -28,10 +28,23 @@ test('keys are spread over every partition', function () {
     }
 });
 
-test('null keys are round robin', function () {
-    $partitioner = new DefaultPartitioner;
+test('null keys are spread over every partition without per instance state', function () {
+    $counts = array_fill(0, 4, 0);
 
-    expect(array_map(fn () => $partitioner->partition(null, 3), range(1, 5)))->toBe([0, 1, 2, 0, 1]);
+    for ($i = 0; $i < 4000; $i++) {
+        $counts[(new DefaultPartitioner)->partition(null, 4)]++; // a fresh instance each time: nothing to carry over
+    }
+
+    foreach ($counts as $partition => $count) {
+        expect($count)->toBeGreaterThan(800, "partition {$partition} is underused")
+            ->and($count)->toBeLessThan(1200, "partition {$partition} is overused");
+    }
+
+    expect((new DefaultPartitioner)->partition(null, 1))->toBe(0);
+});
+
+test('the partitioner keeps no state', function () {
+    expect((new ReflectionClass(DefaultPartitioner::class))->getProperties())->toBe([]);
 });
 
 test('results are always in range', function () {
