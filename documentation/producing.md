@@ -227,6 +227,10 @@ If ordering matters, the safe way to change the count is to create a new topic, 
 - Version your payloads (`schema_version` header) and only ever *add* fields. Consumers should ignore fields they don't know.
 - Keep records small (under ~100 KB). Store large blobs elsewhere and reference them.
 
+## Payload size limit
+
+`samsa.producer.max_payload_bytes` (1 MB by default, `SAMSA_MAX_PAYLOAD_BYTES`, `null` for no limit) caps the serialized size of one record's payload. A larger payload throws `PayloadTooLargeException` before anything is written, including `produceLater()`, and a warning goes to the Samsa log channel. In a batch every record is checked first, so an oversized record rejects the whole batch. Big records bloat the log and slow every consumer down, so store large data elsewhere (S3, a table) and produce a reference to it. See [Payload design](#payload-design).
+
 ## Rate limiting
 
 A runaway loop or an event storm can flood the log store. Cap producing in `config/samsa.php`:

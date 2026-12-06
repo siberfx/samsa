@@ -49,6 +49,7 @@ class Client
     public function produceLater(string $topic, OutgoingRecord $record, DateTimeInterface|int $availableAt): string
     {
         $this->topics->resolve($topic); // fail early on unknown topics
+        $this->producer->guardPayloadSize($topic, $record);
 
         $at = is_int($availableAt) ? CarbonImmutable::now('UTC')->addSeconds($availableAt) : $availableAt;
 

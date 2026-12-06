@@ -36,6 +36,7 @@ use Siberfx\Samsa\Drivers\Nats\NatsDriver;
 use Siberfx\Samsa\Drivers\Redis\RedisConnection;
 use Siberfx\Samsa\Drivers\Redis\RedisConnectionFactory;
 use Siberfx\Samsa\Drivers\Redis\RedisDriver;
+use Siberfx\Samsa\Logging\SamsaLogger;
 use Siberfx\Samsa\Producer\Producer;
 use Siberfx\Samsa\Producer\RateLimiter;
 use Siberfx\Samsa\Producer\TopicRegistry;
@@ -227,6 +228,10 @@ class SamsaManager extends Manager
             $this->container->make((string) $this->config->get('samsa.partitioner', Partitioner::class)),
             $this->events(),
             (string) $this->config->get('app.name', 'laravel'),
+            $this->serializer(),
+            ($max = $this->config->get('samsa.producer.max_payload_bytes')) === null || $max === '' ? null : (int) $max,
+            fn (string $topic, ?string $key, int $bytes, int $limit) => $this->container->make(SamsaLogger::class)
+                ->warning('[samsa] Payload too large', compact('topic', 'key', 'bytes', 'limit')),
         );
 
         $db = $this->container->bound('db') ? $this->container->make(DatabaseManager::class) : null;

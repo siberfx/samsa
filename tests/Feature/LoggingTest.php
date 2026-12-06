@@ -2,8 +2,10 @@
 
 use Monolog\LogRecord;
 use Siberfx\Samsa\Consumer\WorkerOptions;
+use Siberfx\Samsa\Exceptions\PayloadTooLargeException;
 use Siberfx\Samsa\Facades\Samsa;
 use Siberfx\Samsa\Logging\SamsaLogger;
+use Siberfx\Samsa\SamsaManager;
 use Siberfx\Samsa\Tests\Fixtures\Journal;
 use Siberfx\Samsa\Tests\Fixtures\SometimesFailingHandler;
 use Siberfx\Samsa\Tests\Support\LoggingCase;
@@ -50,4 +52,14 @@ test('logging is off without a channel', function () {
 
     expect($logger->enabled())->toBeFalse();
     $logger->warning('ignored'); // no channel, no error
+});
+
+test('rejected oversized payloads are logged as warnings', function () {
+    config(['samsa.producer.max_payload_bytes' => 10]);
+    $this->app->make(SamsaManager::class)->forgetDrivers();
+
+    expect(fn () => Samsa::produce('orders', ['blob' => str_repeat('x', 50)], key: 'k-1'))->toThrow(PayloadTooLargeException::class);
+
+    $warning = collect($this->records())->first(fn (LogRecord $r) => $r->message === '[samsa] Payload too large');
+    expect($warning?->context)->toMatchArray(['topic' => 'orders', 'key' => 'k-1', 'limit' => 10]);
 });

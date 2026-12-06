@@ -115,6 +115,7 @@ Topic names must match `[a-z0-9._-]+`.
 ```php
 'producer' => [
     'rate_limit'        => env('SAMSA_PRODUCE_RATE_LIMIT'), // records/second across topics, null = unlimited
+    'max_payload_bytes' => env('SAMSA_MAX_PAYLOAD_BYTES', 1048576), // 1 MB; null = no limit
     'topic_rate_limits' => [],                              // e.g. ['broadcasts' => 500]
 ],
 ```
@@ -282,6 +283,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
 | `SAMSA_PRODUCE_RATE_LIMIT` | — | `producer.rate_limit` |
+| `SAMSA_MAX_PAYLOAD_BYTES` | `1048576` | `producer.max_payload_bytes` |
 | `SAMSA_DEAD_LETTER_TTL` | `604800` | `dead_letter.ttl_seconds` |
 | `SAMSA_ONLY_ONCE_TTL` | `604800` | `only_once.ttl_seconds` |
 | `SAMSA_LOG_CHANNEL` / `SAMSA_LOG_LEVEL` | — / `info` | `logging` |

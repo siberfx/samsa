@@ -106,6 +106,8 @@ return [
 
     'producer' => [
         'rate_limit' => env('SAMSA_PRODUCE_RATE_LIMIT'), // null = unlimited
+        // Reject payloads above this size (serialized bytes) with a PayloadTooLargeException.
+        'max_payload_bytes' => env('SAMSA_MAX_PAYLOAD_BYTES', 1024 * 1024), // null = no limit
         'topic_rate_limits' => [
             // 'broadcasts' => 500,
         ],
