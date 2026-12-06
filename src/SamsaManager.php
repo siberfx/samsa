@@ -8,6 +8,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Redis\Connections\Connection as RedisClientConnection;
 use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Redis\Connections\PredisConnection;
 use Illuminate\Support\Manager;
@@ -194,7 +195,7 @@ class SamsaManager extends Manager
         // With scheme/username/password overrides Samsa opens its own connection
         // from the named one, so TLS and a dedicated ACL user stay Samsa's business.
         $connection = $overrides === []
-            ? $this->container->make('redis')->connection($name)
+            ? $this->namedRedisConnection($name)
             : RedisConnectionFactory::connect($this->config, $name, $overrides);
 
         if (! $connection instanceof PhpRedisConnection && ! $connection instanceof PredisConnection) {
@@ -243,6 +244,15 @@ class SamsaManager extends Manager
         );
 
         return new Client($name, $driver, $producer, $topics, $db, $delayed, $rateLimiter);
+    }
+
+    /**
+     * Typed as RedisManager documents it: the app can configure any client, so
+     * the caller checks for phpredis or predis at runtime.
+     */
+    private function namedRedisConnection(string $name): RedisClientConnection
+    {
+        return $this->container->make('redis')->connection($name);
     }
 
     private function serializer(): Serializer
