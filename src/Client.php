@@ -8,6 +8,7 @@ use Illuminate\Database\DatabaseManager;
 use LogicException;
 use Siberfx\Samsa\Consumer\OffsetManager;
 use Siberfx\Samsa\Consumer\Stats;
+use Siberfx\Samsa\Consumer\Worker;
 use Siberfx\Samsa\Contracts\DeadLetterStore;
 use Siberfx\Samsa\Contracts\DelayedStore;
 use Siberfx\Samsa\Contracts\StorageDriver;
@@ -17,6 +18,7 @@ use Siberfx\Samsa\Data\RetentionPolicy;
 use Siberfx\Samsa\Data\TopicConfig;
 use Siberfx\Samsa\Drivers\Database\DatabaseDriver;
 use Siberfx\Samsa\Exceptions\CrossConnectionTransactionException;
+use Siberfx\Samsa\Exceptions\SamsaException;
 use Siberfx\Samsa\Producer\PendingRecord;
 use Siberfx\Samsa\Producer\Producer;
 use Siberfx\Samsa\Producer\TopicRegistry;
@@ -176,6 +178,10 @@ class Client
         }
 
         $record = $failed->record;
+
+        if ($record->header(Worker::REDACTED_HEADER) !== null) {
+            throw new SamsaException("Dead letter [{$id}] was redacted when it was stored, so retrying it would produce the masked values. Re-produce the original event instead.");
+        }
 
         $metadata = $this->producer->produce($record->topic, new OutgoingRecord(
             key: $record->key,

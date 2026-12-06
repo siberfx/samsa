@@ -5,6 +5,7 @@ namespace Siberfx\Samsa\Console;
 use Closure;
 use Illuminate\Console\Command;
 use Siberfx\Samsa\Console\Concerns\UsesSamsaDriver;
+use Siberfx\Samsa\Consumer\Worker;
 use Siberfx\Samsa\Contracts\BatchHandler;
 use Siberfx\Samsa\Data\FailedRecord;
 use Throwable;
@@ -49,6 +50,13 @@ class FailedRetryCommand extends Command
         $failures = 0;
 
         foreach ($failed as $item) {
+            if ($item->record->header(Worker::REDACTED_HEADER) !== null) {
+                $this->components->twoColumnDetail($item->id, '<fg=red>redacted when stored: retrying would use the masked values</>');
+                $failures++;
+
+                continue;
+            }
+
             if ($this->option('in-place')) {
                 $failures += $this->retryInPlace($item) ? 0 : 1;
 

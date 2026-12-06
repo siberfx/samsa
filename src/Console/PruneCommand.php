@@ -2,9 +2,11 @@
 
 namespace Siberfx\Samsa\Console;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Siberfx\Samsa\Console\Concerns\ParsesDurations;
 use Siberfx\Samsa\Console\Concerns\UsesSamsaDriver;
+use Siberfx\Samsa\Contracts\DeadLetterStore;
 use Siberfx\Samsa\Data\TopicConfig;
 use Siberfx\Samsa\Idempotency\OnlyOnce;
 
@@ -70,11 +72,32 @@ class PruneCommand extends Command
             $this->components->twoColumnDetail($topic->name, "{$deleted} record(s) deleted");
         }
 
+        $this->pruneDeadLetters($client->deadLetters());
+
         if ($this->option('processed-older-than') && ! $this->option('dry-run')) {
             $deleted = $this->laravel->make(OnlyOnce::class)->prune($this->ago((string) $this->option('processed-older-than')));
             $this->components->twoColumnDetail('OnlyOnce markers', "{$deleted} deleted");
         }
 
         return self::SUCCESS;
+    }
+
+    private function pruneDeadLetters(DeadLetterStore $deadLetters): void
+    {
+        $ttl = $this->laravel['config']->get('samsa.dead_letter.ttl_seconds');
+
+        // Dead letters aren't per topic: only a full prune touches them.
+        if ($ttl === null || $ttl === '' || $this->option('topic')) {
+            return;
+        }
+
+        if ($this->option('dry-run')) {
+            $this->components->twoColumnDetail('Dead letters', "older than {$ttl}s would be deleted");
+
+            return;
+        }
+
+        $deleted = $deadLetters->flush(CarbonImmutable::now('UTC')->subSeconds((int) $ttl));
+        $this->components->twoColumnDetail('Dead letters', "{$deleted} expired");
     }
 }

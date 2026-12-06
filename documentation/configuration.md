@@ -143,11 +143,17 @@ Override per handler with the `#[Retry]` attribute. See [Consuming → Retries](
 
 ```php
 'dead_letter' => [
-    'enabled' => true,
+    'enabled'       => true,
+    'ttl_seconds'   => env('SAMSA_DEAD_LETTER_TTL', 604800), // 7 days; null = keep forever
+    'redact_fields' => ['password', 'token', 'secret', 'api_key'],
 ],
 ```
 
 If disabled, a record that exhausts its retries **stops the worker** with an exception instead of being skipped. Choose this only when skipping a record is never acceptable.
+
+`ttl_seconds` is how long a dead letter is kept. `samsa:prune` (scheduled hourly) deletes older ones, so failed records holding personal data don't pile up indefinitely.
+
+`redact_fields` lists words. Any payload or header value whose key contains one of them (case-insensitive, at any depth) is stored as `[REDACTED]`. A redacted dead letter carries a `samsa-redacted` header, and `samsa:failed:retry` refuses it: retrying would produce the masked values. Set `[]` to store records unchanged.
 
 ## Schedule
 
@@ -229,6 +235,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_REDIS_CONNECTION` | `default` | Redis driver |
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
+| `SAMSA_DEAD_LETTER_TTL` | `604800` | `dead_letter.ttl_seconds` |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |
 | `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` | — | NATS driver auth, read from secret files |

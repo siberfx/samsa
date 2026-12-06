@@ -38,6 +38,7 @@ use Siberfx\Samsa\Drivers\Redis\RedisConnectionFactory;
 use Siberfx\Samsa\Drivers\Redis\RedisDriver;
 use Siberfx\Samsa\Producer\Producer;
 use Siberfx\Samsa\Producer\TopicRegistry;
+use Siberfx\Samsa\Support\Redactor;
 
 /**
  * @mixin Client
@@ -80,6 +81,7 @@ class SamsaManager extends Manager
             events: $this->events(),
             exceptions: $this->container->bound(ExceptionHandler::class) ? $this->container->make(ExceptionHandler::class) : null,
             cache: $cache,
+            deadLetterRedactor: new Redactor((array) $this->config->get('samsa.dead_letter.redact_fields', [])),
         );
     }
 

@@ -102,6 +102,12 @@ return [
 
     'dead_letter' => [
         'enabled' => true,
+        // samsa:prune deletes dead letters older than this (null = keep forever)
+        'ttl_seconds' => env('SAMSA_DEAD_LETTER_TTL', 60 * 60 * 24 * 7),
+        // Values whose key contains one of these words (case-insensitive, at any depth)
+        // are masked in a dead letter's payload and headers. Redacted dead letters
+        // can't be retried, since that would produce the masked values.
+        'redact_fields' => ['password', 'token', 'secret', 'api_key'],
     ],
 
     'schedule' => [

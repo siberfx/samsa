@@ -21,6 +21,7 @@ use Siberfx\Samsa\Events\RecordDeadLettered;
 use Siberfx\Samsa\Events\RecordFailed;
 use Siberfx\Samsa\Events\WorkerStopping;
 use Siberfx\Samsa\Exceptions\LeaseLostException;
+use Siberfx\Samsa\Support\Redactor;
 use Throwable;
 
 /**
@@ -33,6 +34,9 @@ use Throwable;
 final class Worker
 {
     public const RESTART_CACHE_KEY = 'samsa:restart';
+
+    /** Header set on dead letters whose payload or headers were redacted. */
+    public const REDACTED_HEADER = 'samsa-redacted';
 
     private const WAIT_SLICE_MS = 100;
 
@@ -70,6 +74,7 @@ final class Worker
         private readonly ?Dispatcher $events = null,
         private readonly ?ExceptionHandler $exceptions = null,
         private readonly ?Cache $cache = null,
+        private readonly ?Redactor $deadLetterRedactor = null,
     ) {
         $this->memberId = (gethostname() ?: 'host').':'.getmypid().':'.Str::lower(Str::random(6));
     }
@@ -270,7 +275,7 @@ final class Worker
             throw $original;
         }
 
-        $failed = $this->client->storage()->deadLetters()->store($group, $record, $original, $error->attempts);
+        $failed = $this->client->storage()->deadLetters()->store($group, $this->redactForDeadLetter($record), $original, $error->attempts);
         $this->events?->dispatch(new RecordDeadLettered($failed));
         $this->write('warn', "Dead-lettered {$record->topic}/{$record->partition}@{$record->offset} after {$error->attempts} attempt(s): {$original->getMessage()}");
     }
@@ -304,6 +309,37 @@ final class Worker
                 $this->wait($policy->backoffMs($attempt), $group, $options, interruptible: false);
             }
         }
+    }
+
+    /**
+     * Mask sensitive payload and header values before a record is kept as a
+     * dead letter. Redacted dead letters are marked, so they are never retried
+     * with the masked values.
+     */
+    private function redactForDeadLetter(Record $record): Record
+    {
+        if ($this->deadLetterRedactor === null || ! $this->deadLetterRedactor->enabled()) {
+            return $record;
+        }
+
+        $payload = $this->deadLetterRedactor->redact($record->payload);
+        $headers = $this->deadLetterRedactor->redact($record->headers);
+
+        if ($payload === $record->payload && $headers === $record->headers) {
+            return $record;
+        }
+
+        return new Record(
+            $record->topic,
+            $record->partition,
+            $record->offset,
+            $record->key,
+            $payload,
+            [...$headers, self::REDACTED_HEADER => '1'],
+            $record->createdAt,
+            $record->eventType,
+            $record->deliveryAttempt,
+        );
     }
 
     private function commit(string $group, string $topic, int $partition, string $offset): bool

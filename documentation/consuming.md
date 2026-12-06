@@ -226,6 +226,8 @@ To redeliver to one group only, without re-producing, run the handler directly:
 php artisan samsa:failed:retry 9b1c... --in-place   # runs the group's handler now, in this process
 ```
 
+**Retention and redaction.** Dead letters expire after `samsa.dead_letter.ttl_seconds` (7 days by default, enforced by `samsa:prune`). Values whose key contains a word from `samsa.dead_letter.redact_fields` (`password`, `token`, `secret`, `api_key` by default) are masked before storing. A redacted dead letter can be inspected but not retried. See [Configuration → Dead letters](configuration.md#dead-letters).
+
 Dead-letter storage per driver: the `samsa_failed` table (Database), state entries in the `SAMSA__STATE` stream (NATS) or the `samsa:dlq` hash (Redis). The commands work the same on all of them.
 
 ## Replay and seek

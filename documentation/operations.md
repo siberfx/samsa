@@ -40,7 +40,7 @@ Every command accepts `--driver=` to target a non-default driver.
 | `samsa:failed:forget {id}` | Delete one dead letter |
 | `samsa:failed:flush [--older-than=]` | Delete dead letters in bulk |
 | **Maintenance** | |
-| `samsa:prune [--topic=] [--dry-run] [--processed-older-than=]` | Apply retention; clean the `OnlyOnce` table |
+| `samsa:prune [--topic=] [--dry-run] [--processed-older-than=]` | Apply retention; expire dead letters; clean the `OnlyOnce` table |
 | `samsa:release-delayed` | Move due delayed records into their topics |
 
 ## Topics
@@ -96,6 +96,8 @@ Records are deleted according to each topic's retention policy:
 | Database | `samsa:prune` deletes in chunks of 5,000 rows per partition. **Schedule it.** |
 | NATS | Natively by JetStream (`max_age`, `max_msgs_per_subject`). With `respect_slowest_consumer`, `samsa:prune` purges below the slowest group instead |
 | Redis | Approximate `MAXLEN` on produce, plus `samsa:prune` for age-based `XTRIM MINID` trimming |
+
+A full `samsa:prune` (without `--topic`) also deletes dead letters older than `samsa.dead_letter.ttl_seconds`.
 
 With `respect_slowest_consumer: true`, nothing that any known group hasn't committed yet is deleted, which avoids data loss when a group is far behind. The trade-off is that an abandoned group stops retention for good. Delete abandoned groups with `samsa:seek {group} {topic} --to=latest` or remove their offsets.
 
