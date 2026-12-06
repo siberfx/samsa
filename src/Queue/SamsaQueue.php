@@ -292,11 +292,7 @@ class SamsaQueue extends Queue implements ClearableQueue, QueueContract
         $this->releaseLeases();
 
         if ($this->container->resolved('queue.worker')) {
-            $worker = $this->container->make('queue.worker');
-
-            if (property_exists($worker, 'shouldQuit')) {
-                $worker->shouldQuit = true;
-            }
+            $this->container->make('queue.worker')->shouldQuit = true;
         }
     }
 

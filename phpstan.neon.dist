@@ -8,4 +8,4 @@ parameters:
         # analysed so the StorageDriverContract trait is checked in context
         - tests/Support/StorageDriverContractRunner.php
     tmpDir: build/phpstan
-    treatPhpDocTypesAsCertain: false
+    treatPhpDocTypesAsCertain: true

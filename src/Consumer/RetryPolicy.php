@@ -20,14 +20,22 @@ final readonly class RetryPolicy
     ) {}
 
     /**
-     * @param  array{max_attempts?: int, backoff_ms?: list<int>, dont_retry?: list<class-string<Throwable>>}  $config
+     * @param  array<string, mixed>  $config  the samsa.retry config, as written by the app
      */
     public static function fromConfig(array $config): self
     {
+        $dontRetry = [];
+
+        foreach ((array) ($config['dont_retry'] ?? []) as $class) {
+            if (is_string($class) && is_a($class, Throwable::class, true)) {
+                $dontRetry[] = $class;
+            }
+        }
+
         return new self(
             max(1, (int) ($config['max_attempts'] ?? 3)),
-            array_values(array_map('intval', $config['backoff_ms'] ?? [1000, 5000, 15000])),
-            array_values($config['dont_retry'] ?? []),
+            array_values(array_map('intval', (array) ($config['backoff_ms'] ?? [1000, 5000, 15000]))),
+            $dontRetry,
         );
     }
 

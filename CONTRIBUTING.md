@@ -15,6 +15,7 @@ composer install
 composer test        # Pest on SQLite
 composer lint        # Laravel Pint
 composer analyse     # PHPStan
+composer check       # lint:check + analyse + test (what CI runs)
 ```
 
 Run the suite against real servers, including the multi-process tests:

@@ -60,7 +60,7 @@ class SamsaTransport implements ListableReceiverInterface, MessageCountAwareInte
     public function send(Envelope $envelope): Envelope
     {
         $encoded = $this->serializer->encode($envelope);
-        $payload = ['body' => $encoded['body'], 'headers' => $encoded['headers'] ?? []];
+        $payload = ['body' => $encoded['body'], 'headers' => $encoded['headers']];
         $key = $this->partitionKey($envelope);
         $type = (string) ($payload['headers'][self::EVENT_TYPE_HEADER] ?? $envelope->getMessage()::class);
         $delay = $envelope->last(DelayStamp::class)->delay ?? 0;

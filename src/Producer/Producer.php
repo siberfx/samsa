@@ -37,7 +37,7 @@ final class Producer
     /**
      * Records are grouped by partition; order is preserved within each key.
      *
-     * @param  list<OutgoingRecord>  $records
+     * @param  array<array-key, OutgoingRecord>  $records  any keys; results follow iteration order
      * @return list<RecordMetadata> in the same order as $records
      */
     public function produceBatch(string $topic, array $records): array
@@ -66,13 +66,24 @@ final class Producer
         return array_values($metadata);
     }
 
-    private function prepare(OutgoingRecord $record): OutgoingRecord
+    /**
+     * Headers come from application code, so their documented shape is checked
+     * here rather than trusted.
+     *
+     * @param  array<mixed>  $headers
+     */
+    private static function assertValidHeaders(array $headers): void
     {
-        foreach ($record->headers as $name => $value) {
+        foreach ($headers as $name => $value) {
             if (! is_string($name) || ($value !== null && ! is_scalar($value))) {
                 throw new SerializationException('Header values must be scalars or null, keyed by string names.');
             }
         }
+    }
+
+    private function prepare(OutgoingRecord $record): OutgoingRecord
+    {
+        self::assertValidHeaders($record->headers);
 
         return new OutgoingRecord(
             key: $record->key,
