@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php: '8.4'
+          php-version: '8.4'
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: vendor/bin/pint --test
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php: ${{ matrix.php }}
+          php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, pcntl
           coverage: none
       - run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php: '8.4'
+          php-version: '8.4'
           extensions: pdo_mysql, pdo_pgsql, pcntl
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
@@ -100,7 +100,7 @@ jobs:
       - run: docker run -d --name nats -p 4222:4222 -p 8222:8222 nats:2.10-alpine --jetstream -m 8222
       - uses: shivammathur/setup-php@v2
         with:
-          php: '8.4'
+          php-version: '8.4'
           extensions: pdo_pgsql, pcntl
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php: '8.4'
+          php-version: '8.4'
           extensions: pdo_pgsql, pcntl, redis
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
