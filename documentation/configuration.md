@@ -285,6 +285,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_DEAD_LETTER_TTL` | `604800` | `dead_letter.ttl_seconds` |
 | `SAMSA_ONLY_ONCE_TTL` | `604800` | `only_once.ttl_seconds` |
 | `SAMSA_LOG_CHANNEL` / `SAMSA_LOG_LEVEL` | — / `info` | `logging` |
+| `SAMSA_AUDIT` / `SAMSA_AUDIT_CHANNEL` | `false` / default channel | `audit` ([Operations → Audit log](operations.md#audit-log)) |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |
 | `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` | — | NATS driver auth, read from secret files |

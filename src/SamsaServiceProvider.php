@@ -16,6 +16,7 @@ use Siberfx\Samsa\Contracts\Partitioner;
 use Siberfx\Samsa\Contracts\Serializer;
 use Siberfx\Samsa\Exceptions\InvalidConfigurationException;
 use Siberfx\Samsa\Idempotency\OnlyOnce;
+use Siberfx\Samsa\Logging\AuditLogger;
 use Siberfx\Samsa\Logging\SamsaLogger;
 use Siberfx\Samsa\Producer\DefaultPartitioner;
 use Siberfx\Samsa\Queue\SamsaConnector;
@@ -50,6 +51,11 @@ class SamsaServiceProvider extends ServiceProvider
         $this->app->singleton(SamsaLogger::class, fn ($app) => new SamsaLogger(
             $app['log'],
             (array) $app['config']->get('samsa.logging', []),
+        ));
+
+        $this->app->singleton(AuditLogger::class, fn ($app) => new AuditLogger(
+            $app['log'],
+            (array) $app['config']->get('samsa.audit', []),
         ));
 
         $this->app->bind(ConfigValidator::class, fn ($app) => new ConfigValidator(
@@ -162,11 +168,13 @@ class SamsaServiceProvider extends ServiceProvider
 
     private function registerLogging(): void
     {
-        if (! $this->app['config']->get('samsa.logging.channel')) {
-            return;
+        if ($this->app['config']->get('samsa.logging.channel')) {
+            $this->callAfterResolving(Dispatcher::class, fn (Dispatcher $events) => $this->app->make(SamsaLogger::class)->subscribe($events));
         }
 
-        $this->callAfterResolving(Dispatcher::class, fn (Dispatcher $events) => $this->app->make(SamsaLogger::class)->subscribe($events));
+        if (filter_var($this->app['config']->get('samsa.audit.enabled', false), FILTER_VALIDATE_BOOLEAN)) {
+            $this->callAfterResolving(Dispatcher::class, fn (Dispatcher $events) => $this->app->make(AuditLogger::class)->subscribe($events));
+        }
     }
 
     private function registerMessageBusTransport(): void

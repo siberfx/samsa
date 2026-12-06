@@ -168,6 +168,23 @@ return [
         'redact_fields' => ['password', 'token', 'secret', 'api_key'],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Audit log
+    |--------------------------------------------------------------------------
+    |
+    | One structured entry per produced and consumed record (topic, partition,
+    | offset, key, message_id, group, user, time) on a log channel. The user
+    | comes from the record header named by user_header; set it when producing.
+    |
+    */
+
+    'audit' => [
+        'enabled' => env('SAMSA_AUDIT', false),
+        'channel' => env('SAMSA_AUDIT_CHANNEL'), // null = the default log channel
+        'user_header' => 'user_id',
+    ],
+
     'only_once' => [
         // samsa:prune deletes OnlyOnce markers older than this (null = keep forever).
         // Keep it longer than any redelivery can happen (retention + replay window).

@@ -175,6 +175,26 @@ Route::get('/health/samsa', function () {
 
 Laravel Pulse: a Samsa recorder and card (lag per group, throughput, dead letters) is planned. Until then, record `RecordConsumed` / `RecordDeadLettered` events with a custom Pulse recorder.
 
+## Audit log
+
+For compliance or abuse investigations, Samsa can write one entry per produced and per consumed record:
+
+```php
+'audit' => [
+    'enabled'     => env('SAMSA_AUDIT', false),
+    'channel'     => env('SAMSA_AUDIT_CHANNEL'), // e.g. a daily channel kept for 90 days
+    'user_header' => 'user_id',
+],
+```
+
+Each entry is `[samsa.audit] produce` or `[samsa.audit] consume`, with `topic`, `partition`, `offset`, `key`, `event_type`, `message_id`, `producer` or `group`, `user` and `at` (UTC, microseconds). Payloads are not logged. The `user` is read from the header named by `user_header`, so add it when producing:
+
+```php
+Samsa::topic('orders')->key($order->id)->withHeaders(['user_id' => auth()->id()])->produce($payload);
+```
+
+Entries go to a log channel, so how long they are kept is the channel's rotation setting (for example `'days' => 90` on a `daily` channel). There is no separate table to prune. Ship the channel to your SIEM if you need tamper-evident storage.
+
 ## Sharing a server between apps
 
 Samsa has no global topic namespace: each driver keeps everything under its own prefix. Two apps (or staging and production) can share one database, Redis or NATS server safely as long as each uses a different prefix:
