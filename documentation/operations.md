@@ -97,7 +97,7 @@ Records are deleted according to each topic's retention policy:
 | NATS | Natively by JetStream (`max_age`, `max_msgs_per_subject`). With `respect_slowest_consumer`, `samsa:prune` purges below the slowest group instead |
 | Redis | Approximate `MAXLEN` on produce, plus `samsa:prune` for age-based `XTRIM MINID` trimming |
 
-A full `samsa:prune` (without `--topic`) also deletes dead letters older than `samsa.dead_letter.ttl_seconds`.
+A full `samsa:prune` (without `--topic`) also deletes dead letters older than `samsa.dead_letter.ttl_seconds` and `OnlyOnce` markers older than `samsa.only_once.ttl_seconds`.
 
 With `respect_slowest_consumer: true`, nothing that any known group hasn't committed yet is deleted, which avoids data loss when a group is far behind. The trade-off is that an abandoned group stops retention for good. Delete abandoned groups with `samsa:seek {group} {topic} --to=latest` or remove their offsets.
 

@@ -74,12 +74,40 @@ class PruneCommand extends Command
 
         $this->pruneDeadLetters($client->deadLetters());
 
-        if ($this->option('processed-older-than') && ! $this->option('dry-run')) {
-            $deleted = $this->laravel->make(OnlyOnce::class)->prune($this->ago((string) $this->option('processed-older-than')));
-            $this->components->twoColumnDetail('OnlyOnce markers', "{$deleted} deleted");
-        }
+        $this->pruneOnlyOnceMarkers();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * --processed-older-than wins; otherwise a full prune applies samsa.only_once.ttl_seconds.
+     */
+    private function pruneOnlyOnceMarkers(): void
+    {
+        $explicit = $this->option('processed-older-than');
+        $ttl = $this->laravel['config']->get('samsa.only_once.ttl_seconds');
+
+        if (! $explicit && ($ttl === null || $ttl === '' || $this->option('topic'))) {
+            return;
+        }
+
+        $before = $explicit ? $this->ago((string) $explicit) : CarbonImmutable::now('UTC')->subSeconds((int) $ttl);
+
+        if ($this->option('dry-run')) {
+            $this->components->twoColumnDetail('OnlyOnce markers', 'older than '.$before->toIso8601String().' would be deleted');
+
+            return;
+        }
+
+        $onlyOnce = $this->laravel->make(OnlyOnce::class);
+
+        // Apps that never ran the OnlyOnce migration (e.g. NATS or Redis only) have nothing to prune.
+        if (! $explicit && ! $onlyOnce->installed()) {
+            return;
+        }
+
+        $deleted = $onlyOnce->prune($before);
+        $this->components->twoColumnDetail('OnlyOnce markers', "{$deleted} deleted");
     }
 
     private function pruneDeadLetters(DeadLetterStore $deadLetters): void

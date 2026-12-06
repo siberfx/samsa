@@ -264,6 +264,7 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |
 | `SAMSA_DEAD_LETTER_TTL` | `604800` | `dead_letter.ttl_seconds` |
+| `SAMSA_ONLY_ONCE_TTL` | `604800` | `only_once.ttl_seconds` |
 | `SAMSA_LOG_CHANNEL` / `SAMSA_LOG_LEVEL` | — / `info` | `logging` |
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |

@@ -135,6 +135,12 @@ return [
         'redact_fields' => ['password', 'token', 'secret', 'api_key'],
     ],
 
+    'only_once' => [
+        // samsa:prune deletes OnlyOnce markers older than this (null = keep forever).
+        // Keep it longer than any redelivery can happen (retention + replay window).
+        'ttl_seconds' => env('SAMSA_ONLY_ONCE_TTL', 60 * 60 * 24 * 7),
+    ],
+
     'schedule' => [
         'prune' => env('SAMSA_SCHEDULE_PRUNE', true),
         // null = run samsa:release-delayed every second when a queue connection uses the samsa driver

@@ -63,7 +63,7 @@ final class CreditLoyaltyPoints implements Handler
 }
 ```
 
-`OnlyOnce` inserts `(scope, message_id)` (here the scope is `loyalty`) and runs the callback inside one DB transaction on your default connection, so it protects side effects in that database. If the insert hits the primary key, the message was already processed and the callback is skipped. Prune old rows with `samsa:prune --processed-older-than=30d`.
+`OnlyOnce` inserts `(scope, message_id)` (here the scope is `loyalty`) and runs the callback inside one DB transaction on your default connection, so it protects side effects in that database. If the insert hits the primary key, the message was already processed and the callback is skipped. `samsa:prune` (scheduled hourly) deletes markers older than `samsa.only_once.ttl_seconds` (7 days by default, `SAMSA_ONLY_ONCE_TTL`). Keep the TTL longer than any window in which a record can be redelivered (topic retention plus any replay you might do), or a replayed message runs again. `samsa:prune --processed-older-than=30d` prunes with an explicit age instead.
 
 Use `message_id` rather than `topic/partition/offset` as the dedup identity. It survives `samsa:failed:retry` and the relay pattern, which both re-produce the record at a new offset.
 

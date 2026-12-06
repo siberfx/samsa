@@ -61,6 +61,14 @@ final class OnlyOnce
             ->delete();
     }
 
+    /**
+     * Whether the samsa_processed table exists (it is only needed with OnlyOnce).
+     */
+    public function installed(): bool
+    {
+        return $this->connection()->getSchemaBuilder()->hasTable($this->tables->processed);
+    }
+
     private function connection(): Connection
     {
         /** @var Connection */

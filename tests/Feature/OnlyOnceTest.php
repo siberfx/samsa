@@ -51,3 +51,44 @@ test('prune removes old markers', function () {
 
     CarbonImmutable::setTestNow();
 });
+
+test('prune deletes markers older than the ttl', function () {
+    config(['samsa.only_once.ttl_seconds' => 3600]);
+    $onlyOnce = $this->app->make(OnlyOnce::class);
+
+    CarbonImmutable::setTestNow('2026-01-01 00:00:00');
+    $onlyOnce->run('loyalty', RecordFactory::make('orders', []), fn () => null);
+    CarbonImmutable::setTestNow('2026-01-01 00:45:00');
+    $onlyOnce->run('loyalty', RecordFactory::make('orders', []), fn () => null);
+    CarbonImmutable::setTestNow('2026-01-01 01:15:00');
+
+    $this->artisan('samsa:prune', ['--topic' => 'orders'])->assertSuccessful();
+    expect(DB::table('samsa_processed')->count())->toBe(2, 'a per-topic prune leaves markers alone');
+
+    $this->artisan('samsa:prune')->expectsOutputToContain('1 deleted')->assertSuccessful();
+    expect(DB::table('samsa_processed')->count())->toBe(1);
+
+    CarbonImmutable::setTestNow();
+});
+
+test('the ttl can be switched off and the explicit option still works', function () {
+    config(['samsa.only_once.ttl_seconds' => null]);
+    $onlyOnce = $this->app->make(OnlyOnce::class);
+
+    CarbonImmutable::setTestNow('2020-01-01 00:00:00');
+    $onlyOnce->run('loyalty', RecordFactory::make('orders', []), fn () => null);
+    CarbonImmutable::setTestNow();
+
+    $this->artisan('samsa:prune')->assertSuccessful();
+    expect(DB::table('samsa_processed')->count())->toBe(1);
+
+    $this->artisan('samsa:prune', ['--processed-older-than' => '30d'])->assertSuccessful();
+    expect(DB::table('samsa_processed')->count())->toBe(0);
+});
+
+test('prune skips markers when the table was never migrated', function () {
+    $this->app->make('db')->connection()->getSchemaBuilder()->drop('samsa_processed');
+
+    expect($this->app->make(OnlyOnce::class)->installed())->toBeFalse();
+    $this->artisan('samsa:prune')->doesntExpectOutputToContain('OnlyOnce')->assertSuccessful();
+});
