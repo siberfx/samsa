@@ -70,3 +70,43 @@ test('unencrypted or passwordless redis warns in production', function () {
     $config->set('samsa.drivers.redis.scheme', null);
     expect((new ConfigValidator($config, 'production'))->warnings())->toBe([], 'Redis is not used.');
 });
+
+test('two redis drivers with different prefixes do not see each other', function () {
+    if (! getenv('REDIS_HOST')) {
+        $this->markTestSkipped('Set REDIS_HOST to run the Redis isolation test.');
+    }
+
+    $this->app['config']->set('database.redis.client', extension_loaded('redis') ? 'phpredis' : 'predis');
+    $manager = $this->app->make(SamsaManager::class);
+    $run = bin2hex(random_bytes(3));
+
+    $this->app['config']->set('samsa.drivers.redis', ['connection' => 'default', 'prefix' => "samsa-app-a-{$run}:"]);
+    $a = $manager->driver('redis');
+    $manager->forgetDrivers();
+    $this->app['config']->set('samsa.drivers.redis', ['connection' => 'default', 'prefix' => "samsa-app-b-{$run}:"]);
+    $b = $manager->driver('redis');
+
+    $a->createTopic('orders', 1);
+    $a->produce('orders', ['app' => 'a']);
+
+    expect($b->storage()->log()->topic('orders'))->toBeNull()
+        ->and($b->storage()->log()->topics())->toBe([]);
+
+    $b->createTopic('orders', 1);
+    expect($b->stats()->lag('g', 'orders'))->toBe(0)
+        ->and($a->stats()->lag('g', 'orders'))->toBe(1);
+
+    $a->storage()->destroy();
+    $b->storage()->destroy();
+});
+
+test('empty or invalid driver prefixes are config errors', function () {
+    config(['samsa.default' => 'redis', 'samsa.drivers.redis.prefix' => '']);
+    expect(implode("\n", $this->app->make(ConfigValidator::class)->errors()))->toContain('redis.prefix');
+
+    config(['samsa.default' => 'nats', 'samsa.drivers.nats.prefix' => 'app.one']);
+    expect(implode("\n", $this->app->make(ConfigValidator::class)->errors()))->toContain('nats.prefix');
+
+    config(['samsa.drivers.nats.prefix' => 'app-one']);
+    expect($this->app->make(ConfigValidator::class)->errors())->toBe([]);
+});

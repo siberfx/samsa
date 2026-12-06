@@ -44,7 +44,7 @@ When the app boots, Samsa checks its config and throws an `InvalidConfigurationE
 'drivers' => [
     'database' => [
         'connection'   => env('SAMSA_DB_CONNECTION'), // null = app default connection
-        'table_prefix' => '',                         // prepended to samsa_* tables
+        'table_prefix' => env('SAMSA_DB_TABLE_PREFIX', ''), // prepended to samsa_* tables
     ],
 
     'nats' => [
@@ -71,7 +71,7 @@ When the app boots, Samsa checks its config and throws an `InvalidConfigurationE
         'scheme'     => env('SAMSA_REDIS_SCHEME'),   // overrides on top of it: "tls" in production
         'username'   => env('SAMSA_REDIS_USERNAME'), // a dedicated ACL user
         'password'   => env('SAMSA_REDIS_PASSWORD'),
-        'prefix'     => 'samsa:',
+        'prefix'     => env('SAMSA_REDIS_PREFIX', 'samsa:'),
         'dedup_ttl'  => 86400,  // seconds a dedup key is remembered
     ],
 
@@ -275,6 +275,9 @@ See [Queue driver](queue-driver.md).
 | `SAMSA_DRIVER` | `database` | `default` |
 | `SAMSA_VALIDATE_CONFIG` | `true` | `validate_config` |
 | `SAMSA_DB_CONNECTION` | app default | Database driver |
+| `SAMSA_DB_TABLE_PREFIX` | — | Database driver table prefix |
+| `SAMSA_REDIS_PREFIX` | `samsa:` | Redis driver key prefix |
+| `SAMSA_NATS_PREFIX` | `samsa` | NATS driver subject/stream prefix |
 | `SAMSA_REDIS_CONNECTION` | `default` | Redis driver |
 | `SAMSA_REDIS_SCHEME` / `SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD` | — | Redis driver TLS and ACL overrides |
 | `SAMSA_AUTO_CREATE_TOPICS` | `false` | `auto_create_topics` |

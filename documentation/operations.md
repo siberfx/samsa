@@ -175,6 +175,18 @@ Route::get('/health/samsa', function () {
 
 Laravel Pulse: a Samsa recorder and card (lag per group, throughput, dead letters) is planned. Until then, record `RecordConsumed` / `RecordDeadLettered` events with a custom Pulse recorder.
 
+## Sharing a server between apps
+
+Samsa has no global topic namespace: each driver keeps everything under its own prefix. Two apps (or staging and production) can share one database, Redis or NATS server safely as long as each uses a different prefix:
+
+| Driver | Setting | Env |
+|---|---|---|
+| Database | `drivers.database.table_prefix` (`samsa_*` tables become `{prefix}samsa_*`) | `SAMSA_DB_TABLE_PREFIX` |
+| Redis | `drivers.redis.prefix` (every key) | `SAMSA_REDIS_PREFIX` |
+| NATS | `drivers.nats.prefix` (subjects `{prefix}.*`, streams `{PREFIX}_*`, state `{prefix}-state`) | `SAMSA_NATS_PREFIX` |
+
+With the same prefix, both apps see each other's topics, offsets and dead letters. That is the behaviour you want when they are meant to share topics, and data corruption when they are not. Empty Redis and NATS prefixes are rejected at boot. For the Database driver, a separate database (or `SAMSA_DB_CONNECTION`) works too; run the migrations after setting the table prefix.
+
 ## Switching drivers
 
 Drivers don't share storage, so switching moves *new* records. History is not migrated automatically:

@@ -71,9 +71,17 @@ final class ConfigValidator
             case 'redis':
                 $connection = (string) ($settings['connection'] ?? 'default');
 
-                return is_array($this->config->get("database.redis.{$connection}"))
+                $errors = is_array($this->config->get("database.redis.{$connection}"))
                     ? []
                     : ["The Redis connection Samsa uses ([{$connection}]) is not defined under database.redis (Redis Cluster connections are not supported)."];
+
+                $prefix = $settings['prefix'] ?? 'samsa:';
+
+                if (! is_string($prefix) || $prefix === '') {
+                    $errors[] = 'samsa.drivers.redis.prefix must not be empty: it keeps Samsa\'s keys apart from the app\'s (and from other apps on the same server).';
+                }
+
+                return $errors;
 
             case 'nats':
                 $errors = [];
@@ -82,6 +90,12 @@ final class ConfigValidator
 
                 if (! is_string($host) || trim($host) === '' || preg_match('/\s|\/\//', $host) === 1) {
                     $errors[] = 'samsa.drivers.nats.host must be a host name or IP address (without a scheme).';
+                }
+
+                $prefix = $settings['prefix'] ?? 'samsa';
+
+                if (! is_string($prefix) || preg_match('/^[A-Za-z0-9_-]+$/', $prefix) !== 1) {
+                    $errors[] = 'samsa.drivers.nats.prefix must be a non-empty subject token ([A-Za-z0-9_-]): it namespaces Samsa\'s subjects and streams.';
                 }
 
                 if (! is_numeric($port) || (int) $port < 1 || (int) $port > 65535) {

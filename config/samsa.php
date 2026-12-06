@@ -24,7 +24,7 @@ return [
     'drivers' => [
         'database' => [
             'connection' => env('SAMSA_DB_CONNECTION'), // null = app default connection
-            'table_prefix' => '',
+            'table_prefix' => env('SAMSA_DB_TABLE_PREFIX', ''),
         ],
 
         'nats' => [
@@ -51,7 +51,7 @@ return [
             'reconnect' => true,
             'storage' => 'file',              // file | memory, for streams Samsa creates
             'replicas' => 1,                  // 3 or 5 in a JetStream cluster
-            'prefix' => env('SAMSA_NATS_PREFIX', 'samsa'), // subject root and stream name prefix
+            'prefix' => env('SAMSA_NATS_PREFIX', 'samsa'), // subject root and stream name prefix; unique per app when sharing a server
             'duplicate_window' => 120,        // seconds: dedup keys are honoured within this window
         ],
 
@@ -62,7 +62,7 @@ return [
             'scheme' => env('SAMSA_REDIS_SCHEME'),
             'username' => env('SAMSA_REDIS_USERNAME'),
             'password' => env('SAMSA_REDIS_PASSWORD'),
-            'prefix' => 'samsa:',
+            'prefix' => env('SAMSA_REDIS_PREFIX', 'samsa:'), // namespace per app when sharing a server
             'dedup_ttl' => 86400,             // seconds a dedup key is remembered
         ],
 
