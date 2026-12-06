@@ -209,10 +209,12 @@ Point `SAMSA_LOG_CHANNEL` at a channel in `config/logging.php` (for example a `d
     'enabled'                  => true,
     'forward_broadcast_events' => false,
     'broadcast_topic'          => 'broadcasts',
+    'allowed_events'           => [],  // Str::is patterns; empty = every event
+    'blocked_events'           => [],  // always wins
 ],
 ```
 
-See [Event bridge](event-bridge.md).
+See [Event bridge](event-bridge.md) and its [allow and block lists](event-bridge.md#allow-and-block-lists).
 
 ## message-bus transport
 

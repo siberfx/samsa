@@ -4,6 +4,7 @@ namespace Siberfx\Samsa\Bridge;
 
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
 use Siberfx\Samsa\Attributes\PublishTo;
@@ -21,7 +22,7 @@ final class EventPublisher
     private array $targets = [];
 
     /**
-     * @param  array{forward_broadcast_events?: bool, broadcast_topic?: string}  $config
+     * @param  array{forward_broadcast_events?: bool, broadcast_topic?: string, allowed_events?: list<string>, blocked_events?: list<string>}  $config
      */
     public function __construct(
         private readonly Container $app,
@@ -43,6 +44,10 @@ final class EventPublisher
             return;
         }
 
+        if (! $this->forwards($eventName)) {
+            return;
+        }
+
         if ($this->targets($event) !== []) {
             $this->publish($event);
 
@@ -52,6 +57,24 @@ final class EventPublisher
         if (($this->config['forward_broadcast_events'] ?? false) && $event instanceof ShouldBroadcast) {
             $this->publishBroadcast($event);
         }
+    }
+
+    /**
+     * Whether automatic forwarding applies to an event class: not matched by
+     * bridge.blocked_events and, when bridge.allowed_events is set, matched by
+     * it (Str::is patterns such as "App\Events\Orders\*"). Explicit
+     * Samsa::publish() calls are not filtered.
+     */
+    public function forwards(string $eventClass): bool
+    {
+        $blocked = (array) ($this->config['blocked_events'] ?? []);
+        $allowed = (array) ($this->config['allowed_events'] ?? []);
+
+        if ($blocked !== [] && Str::is($blocked, $eventClass)) {
+            return false;
+        }
+
+        return $allowed === [] || Str::is($allowed, $eventClass);
     }
 
     /**

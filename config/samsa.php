@@ -181,6 +181,11 @@ return [
         'enabled' => true,
         'forward_broadcast_events' => false,
         'broadcast_topic' => 'broadcasts',
+        // Which dispatched events may be forwarded automatically, as Str::is patterns
+        // (e.g. 'App\Events\Orders\*'). Empty allowed_events = every event;
+        // blocked_events always wins. Samsa::publish() is never filtered.
+        'allowed_events' => [],
+        'blocked_events' => [],
     ],
 
     'serializer' => JsonSerializer::class,

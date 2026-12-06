@@ -157,6 +157,20 @@ Optionally, every `ShouldBroadcast` event can be mirrored to the log, which is h
 
 The key is the first broadcast channel name, so events on one channel stay ordered. The payload is `broadcastWith()` (or the public properties). The event type is `broadcastAs()` (or the class name).
 
+## Allow and block lists
+
+The bridge listens to every dispatched event. To make sure only the events you intend ever reach the log, especially with `forward_broadcast_events` on, restrict automatic forwarding by class name:
+
+```php
+'bridge' => [
+    // ...
+    'allowed_events' => ['App\Events\Orders\*', App\Events\ChatMessageSent::class],
+    'blocked_events' => [App\Events\PasswordResetRequested::class],
+],
+```
+
+The patterns follow `Str::is()`. An empty `allowed_events` allows every event, and `blocked_events` always wins. The lists only filter automatic forwarding: an explicit `Samsa::publish($event)` is always produced.
+
 ## Consuming bridged events
 
 Bridged events are ordinary records:

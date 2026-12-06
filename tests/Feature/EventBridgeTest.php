@@ -116,3 +116,40 @@ test('unsupported values explain how to fix them', function () {
 
     (new PayloadNormalizer)->normalize(fopen('php://memory', 'r'));
 });
+
+test('the allowlist limits which events are forwarded', function () {
+    config(['samsa.bridge.allowed_events' => ['*\OrderShipped']]);
+    $this->app->forgetInstance(EventPublisher::class);
+    Samsa::fake();
+
+    OrderPlaced::dispatch('o-1', 10.0, OrderStatus::Paid, new DateTimeImmutable);
+    event(new OrderShipped('o-1'));
+
+    Samsa::assertProducedTimes('orders', 1);
+    Samsa::assertNotProduced('analytics');
+});
+
+test('the blocklist wins over the allowlist and covers broadcasts', function () {
+    config([
+        'samsa.bridge.forward_broadcast_events' => true,
+        'samsa.bridge.allowed_events' => ['Siberfx\Samsa\Tests\Fixtures\*'],
+        'samsa.bridge.blocked_events' => [OrderPlaced::class, ChatMessageSent::class],
+    ]);
+    $this->app->forgetInstance(EventPublisher::class);
+    Samsa::fake();
+
+    OrderPlaced::dispatch('o-1', 10.0, OrderStatus::Paid, new DateTimeImmutable);
+    event(new ChatMessageSent('lobby', 'hi'));
+
+    Samsa::assertNothingProduced();
+});
+
+test('explicit publish ignores the lists', function () {
+    config(['samsa.bridge.blocked_events' => ['*']]);
+    $this->app->forgetInstance(EventPublisher::class);
+    Samsa::fake();
+
+    Samsa::publish(new NotPublished, 'audit');
+
+    Samsa::assertProduced('audit');
+});
