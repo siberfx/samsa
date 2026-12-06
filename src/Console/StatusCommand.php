@@ -3,6 +3,8 @@
 namespace Siberfx\Samsa\Console;
 
 use Illuminate\Console\Command;
+use LogicException;
+use Siberfx\Samsa\Client;
 use Siberfx\Samsa\Console\Concerns\UsesSamsaDriver;
 
 class StatusCommand extends Command
@@ -14,6 +16,7 @@ class StatusCommand extends Command
         {--topic= : Only this topic}
         {--partition= : Only this partition}
         {--json : Machine-readable output}
+        {--delayed : Only show delayed records waiting per topic}
         {--driver= : The Samsa driver to use}';
 
     protected $description = 'Show offsets, lag and partition owners per consumer group';
@@ -21,6 +24,10 @@ class StatusCommand extends Command
     public function handle(): int
     {
         $client = $this->client();
+
+        if ($this->option('delayed')) {
+            return $this->showDelayed($this->delayedCounts($client));
+        }
         $groups = $client->storage()->offsets()->allGroups();
 
         // Subscribed groups appear even before their first commit.
@@ -60,8 +67,11 @@ class StatusCommand extends Command
             return self::SUCCESS;
         }
 
+        $delayed = array_filter($this->delayedCounts($client));
+
         if ($rows === []) {
             $this->components->info('No consumer groups yet.');
+            $this->delayedSummary($delayed);
 
             return self::SUCCESS;
         }
@@ -80,6 +90,66 @@ class StatusCommand extends Command
             ], $rows),
         );
 
+        $this->delayedSummary($delayed);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Delayed records waiting per topic (empty when the driver has no delayed store).
+     *
+     * @return array<string, int>
+     */
+    private function delayedCounts(Client $client): array
+    {
+        try {
+            $store = $client->delayed();
+        } catch (LogicException) {
+            return [];
+        }
+
+        $counts = [];
+
+        foreach ($client->storage()->log()->topics() as $topic) {
+            if (! $this->option('topic') || $this->option('topic') === $topic->name) {
+                $counts[$topic->name] = $store->count($topic->name);
+            }
+        }
+
+        ksort($counts);
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function showDelayed(array $counts): int
+    {
+        if ($this->option('json')) {
+            $this->line((string) json_encode((object) $counts, JSON_PRETTY_PRINT));
+
+            return self::SUCCESS;
+        }
+
+        if ($counts === []) {
+            $this->components->info('No topics yet.');
+
+            return self::SUCCESS;
+        }
+
+        $this->table(['Topic', 'Delayed'], array_map(fn (string $topic, int $count) => [$topic, $count], array_keys($counts), $counts));
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, int>  $delayed  topics with delayed records
+     */
+    private function delayedSummary(array $delayed): void
+    {
+        foreach ($delayed as $topic => $count) {
+            $this->components->twoColumnDetail("Delayed records on [{$topic}]", (string) $count);
+        }
     }
 }

@@ -4,6 +4,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Facade;
 use Siberfx\Samsa\Consumer\Worker;
 use Siberfx\Samsa\Consumer\WorkerOptions;
+use Siberfx\Samsa\Data\OutgoingRecord;
 use Siberfx\Samsa\Data\Record;
 use Siberfx\Samsa\Data\RetentionPolicy;
 use Siberfx\Samsa\Facades\Samsa;
@@ -246,5 +247,27 @@ test('tail command', function () {
 
     $this->artisan('samsa:tail', ['topic' => 'orders', '--from' => 'earliest', '--limit' => 1])
         ->expectsOutputToContain('type=x.y')
+        ->assertSuccessful();
+});
+
+test('status shows delayed records per topic', function () {
+    Samsa::createTopic('orders', 1);
+    Samsa::createTopic('emails', 1);
+    Samsa::produceLater('orders', new OutgoingRecord(null, ['n' => 1]), 60);
+    Samsa::produceLater('orders', new OutgoingRecord(null, ['n' => 2]), 60);
+    Samsa::produceLater('emails', new OutgoingRecord(null, ['n' => 3]), 60);
+
+    expect(Samsa::delayed()->count('orders'))->toBe(2);
+
+    $this->artisan('samsa:status')
+        ->expectsOutputToContain('Delayed records on [orders]')
+        ->assertSuccessful();
+
+    $this->artisan('samsa:status', ['--delayed' => true])
+        ->expectsTable(['Topic', 'Delayed'], [['emails', 1], ['orders', 2]])
+        ->assertSuccessful();
+
+    $this->artisan('samsa:status', ['--delayed' => true, '--json' => true, '--topic' => 'orders'])
+        ->expectsOutputToContain('"orders": 2')
         ->assertSuccessful();
 });

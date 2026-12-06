@@ -32,7 +32,8 @@ Every command accepts `--driver=` to target a non-default driver.
 | `samsa:groups` | All groups with their topics, members and total lag |
 | **Inspection** | |
 | `samsa:check [--strict]` | Validate the config; warn about settings that are unsafe in production |
-| `samsa:status [--group=] [--topic=] [--partition=] [--json]` | Per-partition latest offset, committed offset, lag, owner, lease expiry |
+| `samsa:status [--group=] [--topic=] [--partition=] [--json]` | Per-partition latest offset, committed offset, lag, owner, lease expiry; delayed records per topic |
+| `samsa:status --delayed [--topic=] [--json]` | Delayed records waiting per topic (`Samsa::delayed()->count($topic)`) |
 | **Dead letters** | |
 | `samsa:failed [--group=] [--topic=]` | List dead letters |
 | `samsa:failed:show {id}` | Payload, headers, exception and stack trace |
