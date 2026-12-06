@@ -98,3 +98,30 @@ test('boot validation throws and can be switched off', function () {
     config(['samsa.validate_config' => false]);
     $provider->validateConfig();
 });
+
+test('nats tls needs a ca file unless self signed certificates are allowed', function () {
+    $ca = (string) tempnam(sys_get_temp_dir(), 'samsa-ca');
+    config(['samsa.default' => 'nats', 'samsa.drivers.nats.tls' => true]);
+
+    expect(implode("\n", $this->errors()))->toContain('NATS_TLS_CA_FILE');
+
+    config(['samsa.drivers.nats.tls_allow_self_signed' => true]);
+    expect($this->errors())->toBe([]);
+
+    config(['samsa.drivers.nats.tls_ca_file' => $ca, 'samsa.drivers.nats.tls_cert_file' => $ca]);
+    expect(implode("\n", $this->errors()))->toContain('set together');
+
+    config(['samsa.drivers.nats.tls_cert_file' => null, 'samsa.drivers.nats.tls_ca_file' => '/missing/ca.pem']);
+    expect(implode("\n", $this->errors()))->toContain('[/missing/ca.pem]');
+
+    unlink($ca);
+});
+
+test('unencrypted nats warns in production', function () {
+    config(['samsa.default' => 'nats']);
+
+    expect(implode("\n", (new ConfigValidator(config(), 'production'))->warnings()))->toContain('NATS connection is not encrypted');
+
+    config(['samsa.drivers.nats.tls' => true, 'samsa.drivers.nats.tls_ca_file' => '/etc/nats/ca.pem']);
+    expect((new ConfigValidator(config(), 'production'))->warnings())->toBe([]);
+});

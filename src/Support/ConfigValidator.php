@@ -88,6 +88,22 @@ final class ConfigValidator
                     $errors[] = 'samsa.drivers.nats.port must be between 1 and 65535.';
                 }
 
+                $tls = filter_var($settings['tls'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                if ($tls && empty($settings['tls_ca_file']) && ! filter_var($settings['tls_allow_self_signed'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $errors[] = 'samsa.drivers.nats.tls is on without tls_ca_file: basis-company/nats only verifies the server certificate against a CA file. Set NATS_TLS_CA_FILE, or NATS_TLS_ALLOW_SELF_SIGNED=true to accept an unverified certificate.';
+                }
+
+                if (empty($settings['tls_cert_file']) !== empty($settings['tls_key_file'])) {
+                    $errors[] = 'samsa.drivers.nats.tls_cert_file and tls_key_file must be set together (mutual TLS).';
+                }
+
+                foreach (['tls_ca_file', 'tls_cert_file', 'tls_key_file'] as $file) {
+                    if (! empty($settings[$file]) && ! is_readable((string) $settings[$file])) {
+                        $errors[] = "samsa.drivers.nats.{$file} [{$settings[$file]}] does not exist or is not readable.";
+                    }
+                }
+
                 return $errors;
 
             default:
@@ -151,6 +167,14 @@ final class ConfigValidator
         foreach (['user', 'pass', 'token'] as $name) {
             if (! empty($nats[$name]) && empty($nats[$name.'_file'])) {
                 $warnings[] = "samsa.drivers.nats.{$name} is set inline: `config:cache` writes it to bootstrap/cache/config.php. Prefer NATS_".strtoupper($name).'_FILE.';
+            }
+        }
+
+        if ($this->usesDriver('nats')) {
+            if (! filter_var($nats['tls'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $warnings[] = 'The NATS connection is not encrypted. Enable TLS on the server and set NATS_TLS=true with NATS_TLS_CA_FILE.';
+            } elseif (empty($nats['tls_ca_file'])) {
+                $warnings[] = 'NATS TLS runs without tls_ca_file, so the server certificate is not verified.';
             }
         }
 

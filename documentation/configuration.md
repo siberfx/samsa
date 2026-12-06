@@ -56,6 +56,8 @@ When the app boots, Samsa checks its config and throws an `InvalidConfigurationE
         'user_file'  => env('NATS_USER_FILE'),  // secret files win over the inline values
         'pass_file'  => env('NATS_PASS_FILE'),
         'token_file' => env('NATS_TOKEN_FILE'),
+        'tls'           => env('NATS_TLS', false), // + tls_ca_file, tls_cert_file, tls_key_file,
+                                                 //   tls_handshake_first, tls_allow_self_signed
         'timeout'   => 1.0,          // connect/request timeout in seconds
         'reconnect' => true,
         'storage'   => 'file',       // file | memory — JetStream storage for new streams
@@ -283,3 +285,5 @@ See [Queue driver](queue-driver.md).
 | `NATS_HOST` / `NATS_PORT` | `127.0.0.1` / `4222` | NATS driver |
 | `NATS_USER` / `NATS_PASS` / `NATS_TOKEN` | — | NATS driver auth |
 | `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` | — | NATS driver auth, read from secret files |
+| `NATS_TLS` / `NATS_TLS_CA_FILE` / `NATS_TLS_CERT_FILE` / `NATS_TLS_KEY_FILE` | `false` / — | NATS driver TLS |
+| `NATS_TLS_HANDSHAKE_FIRST` / `NATS_TLS_ALLOW_SELF_SIGNED` | `false` | NATS driver TLS |

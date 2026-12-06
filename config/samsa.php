@@ -38,6 +38,15 @@ return [
             'user_file' => env('NATS_USER_FILE'),
             'pass_file' => env('NATS_PASS_FILE'),
             'token_file' => env('NATS_TOKEN_FILE'),
+            // TLS: the server must require it (a tls {} block in nats-server.conf).
+            // basis-company/nats verifies the server certificate only against
+            // tls_ca_file; without one, tls_allow_self_signed must be set explicitly.
+            'tls' => env('NATS_TLS', false),
+            'tls_ca_file' => env('NATS_TLS_CA_FILE'),
+            'tls_cert_file' => env('NATS_TLS_CERT_FILE'), // client certificate (mutual TLS)
+            'tls_key_file' => env('NATS_TLS_KEY_FILE'),
+            'tls_handshake_first' => env('NATS_TLS_HANDSHAKE_FIRST', false),
+            'tls_allow_self_signed' => env('NATS_TLS_ALLOW_SELF_SIGNED', false),
             'timeout' => 1.0,
             'reconnect' => true,
             'storage' => 'file',              // file | memory, for streams Samsa creates

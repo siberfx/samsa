@@ -80,6 +80,12 @@ NATS_PORT=4222
     'user_file'        => env('NATS_USER_FILE'),  // a file wins over the inline value
     'pass_file'        => env('NATS_PASS_FILE'),
     'token_file'       => env('NATS_TOKEN_FILE'),
+    'tls'              => env('NATS_TLS', false),
+    'tls_ca_file'      => env('NATS_TLS_CA_FILE'),     // verifies the server certificate
+    'tls_cert_file'    => env('NATS_TLS_CERT_FILE'),   // client certificate (mutual TLS)
+    'tls_key_file'     => env('NATS_TLS_KEY_FILE'),
+    'tls_handshake_first'   => env('NATS_TLS_HANDSHAKE_FIRST', false),
+    'tls_allow_self_signed' => env('NATS_TLS_ALLOW_SELF_SIGNED', false),
     'timeout'          => 1.0,      // seconds per request
     'reconnect'        => true,
     'storage'          => 'file',   // file | memory, for streams Samsa creates
@@ -173,7 +179,8 @@ Run three NATS servers with JetStream and set `'replicas' => 3`. Every topic str
 - Use credentials: user/pass or a token.
 - Prefer `NATS_USER_FILE` / `NATS_PASS_FILE` / `NATS_TOKEN_FILE` over inline values. `php artisan config:cache` writes every inline value into `bootstrap/cache/config.php`, so anyone who can read that file can read the credentials. A file path is resolved when the connection opens, so the secret never reaches the config cache. `samsa:check` warns about inline credentials in production.
 - Restrict Samsa's user to `{prefix}.>`, `{prefix}-state.>` and the `$JS.API.>` requests for its streams.
-- Enable TLS for any connection that leaves the host.
+- Enable TLS for any connection that leaves the host. Configure it on the server (a `tls { cert_file, key_file }` block makes the server require it), then set `NATS_TLS=true` and `NATS_TLS_CA_FILE` to the CA that signed the server certificate. basis-company/nats only verifies the server certificate against that CA file, so `NATS_TLS=true` without one fails validation unless you opt in with `NATS_TLS_ALLOW_SELF_SIGNED=true` (encrypted, but unverified). For mutual TLS, add `NATS_TLS_CERT_FILE` and `NATS_TLS_KEY_FILE`. Use `NATS_TLS_HANDSHAKE_FIRST=true` when the server has `handshake_first`.
+- `samsa:check` warns in production when the NATS connection is unencrypted or unverified.
 
 ## Troubleshooting
 

@@ -28,7 +28,7 @@ final class NatsConnection
     private ?Client $client = null;
 
     /**
-     * @param  array{host?: string, port?: int, user?: ?string, pass?: ?string, token?: ?string, user_file?: ?string, pass_file?: ?string, token_file?: ?string, timeout?: float, reconnect?: bool, storage?: string, replicas?: int, prefix?: string, duplicate_window?: int}  $config
+     * @param  array{host?: string, port?: int, user?: ?string, pass?: ?string, token?: ?string, user_file?: ?string, pass_file?: ?string, token_file?: ?string, tls?: bool, tls_ca_file?: ?string, tls_cert_file?: ?string, tls_key_file?: ?string, tls_handshake_first?: bool, tls_allow_self_signed?: bool, timeout?: float, reconnect?: bool, storage?: string, replicas?: int, prefix?: string, duplicate_window?: int}  $config
      */
     public function __construct(private readonly array $config = []) {}
 
@@ -170,6 +170,10 @@ final class NatsConnection
             user: $credentials['user'],
             pass: $credentials['pass'],
             token: $credentials['token'],
+            tlsKeyFile: $this->filled('tls_key_file'),
+            tlsCertFile: $this->filled('tls_cert_file'),
+            tlsCaFile: $this->filled('tls_ca_file'),
+            tlsHandshakeFirst: filter_var($this->config['tls_handshake_first'] ?? false, FILTER_VALIDATE_BOOLEAN),
             reconnect: (bool) ($this->config['reconnect'] ?? true),
             timeout: (float) ($this->config['timeout'] ?? 1.0),
         );
@@ -193,6 +197,13 @@ final class NatsConnection
 
         /** @var array{user: ?string, pass: ?string, token: ?string} */
         return $credentials;
+    }
+
+    private function filled(string $key): ?string
+    {
+        $value = $this->config[$key] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     private static function readSecret(string $path, string $name): string

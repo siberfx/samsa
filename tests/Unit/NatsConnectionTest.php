@@ -41,3 +41,21 @@ test('an unreadable secret file throws', function () {
 
     $connection->credentials();
 });
+
+test('tls options reach the client configuration', function () {
+    $configuration = (new NatsConnection([
+        'tls' => true,
+        'tls_ca_file' => '/etc/nats/ca.pem',
+        'tls_cert_file' => '/etc/nats/client.pem',
+        'tls_key_file' => '/etc/nats/client-key.pem',
+        'tls_handshake_first' => 'true',
+    ]))->configuration();
+
+    expect($configuration->tlsCaFile)->toBe('/etc/nats/ca.pem')
+        ->and($configuration->tlsCertFile)->toBe('/etc/nats/client.pem')
+        ->and($configuration->tlsKeyFile)->toBe('/etc/nats/client-key.pem')
+        ->and($configuration->tlsHandshakeFirst)->toBeTrue();
+
+    $plain = (new NatsConnection(['tls_ca_file' => '']))->configuration();
+    expect($plain->tlsCaFile)->toBeNull()->and($plain->tlsHandshakeFirst)->toBeFalse();
+});
