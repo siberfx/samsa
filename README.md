@@ -152,6 +152,12 @@ Samsa is honest about its scope:
 
 See [When not to use Samsa](documentation/faq.md#when-should-i-not-use-samsa).
 
+## Going to production
+
+Work through the **[production checklist](documentation/operations.md#production-checklist)**: driver choice, TLS, secrets, payload and rate limits, monitoring with `samsa:health`, retention and pruning, and backups. Add `php artisan samsa:check --strict` to your deploy pipeline.
+
+To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please don't open a public issue.
+
 ## Documentation
 
 | | |

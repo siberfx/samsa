@@ -1,5 +1,6 @@
 # Operations & Artisan Commands
 
+- [Production checklist](#production-checklist)
 - [Command reference](#command-reference)
 - [Topics](#topics)
 - [Status and lag](#status-and-lag)
@@ -7,9 +8,49 @@
 - [Scheduler entries](#scheduler-entries)
 - [Deploying](#deploying)
 - [Monitoring](#monitoring)
+- [Audit log](#audit-log)
+- [Sharing a server between apps](#sharing-a-server-between-apps)
 - [Switching drivers](#switching-drivers)
 - [Backups and disaster recovery](#backups-and-disaster-recovery)
 - [Capacity planning](#capacity-planning)
+
+## Production checklist
+
+Go through this list before the first production deploy, and again when you change drivers. Report security problems privately as described in [SECURITY.md](../SECURITY.md).
+
+**Driver**
+
+- [ ] Pick the driver for the job: Database for transactional produce and no new infrastructure, [NATS JetStream](drivers/nats.md) for throughput and replication, [Redis Streams](drivers/redis-streams.md) only with persistence (AOF or RDB) switched on. Never the memory driver.
+- [ ] Topics are declared in `samsa.topics` and created on deploy with `samsa:topic:create --from-config`. Leave `SAMSA_AUTO_CREATE_TOPICS=false`.
+- [ ] Each app and environment sharing a server has its own prefix (`SAMSA_DB_TABLE_PREFIX`, `SAMSA_REDIS_PREFIX`, `SAMSA_NATS_PREFIX`). See [Sharing a server between apps](#sharing-a-server-between-apps).
+
+**Transport security and secrets**
+
+- [ ] NATS: `NATS_TLS=true` with `NATS_TLS_CA_FILE`, plus `NATS_TLS_CERT_FILE` / `NATS_TLS_KEY_FILE` for mutual TLS. Leave `NATS_TLS_ALLOW_SELF_SIGNED` off.
+- [ ] Redis: `SAMSA_REDIS_SCHEME=tls` (or a `tls` scheme on the Redis connection) and ACL credentials (`SAMSA_REDIS_USERNAME` / `SAMSA_REDIS_PASSWORD`).
+- [ ] Database: TLS on the database connection Samsa uses, configured in `config/database.php` as for the rest of the app.
+- [ ] Secrets come from files or a secret store, not from committed config: `NATS_USER_FILE`, `NATS_PASS_FILE`, `NATS_TOKEN_FILE` read Docker or Kubernetes secrets.
+- [ ] Sensitive payload fields are listed in `samsa.dead_letter.redact_fields` and `samsa.logging.redact_fields`, so dead letters and logs don't keep them in clear text.
+
+**Limits**
+
+- [ ] `SAMSA_MAX_PAYLOAD_BYTES` fits your largest legitimate record (default 1 MB). Store large blobs elsewhere and send a reference.
+- [ ] `SAMSA_PRODUCE_RATE_LIMIT` and `producer.topic_rate_limits` cap runaway producers.
+- [ ] Workers have `max_records_per_second` and `pause_after_failures` set where a downstream service needs protecting, and run under Supervisor with `--max-records` / `--max-time` / `--memory` limits (see [Consuming](consuming.md)).
+- [ ] The event bridge only forwards what it should: `bridge.allowed_events` / `bridge.blocked_events`.
+
+**Deploy and monitoring**
+
+- [ ] `php artisan samsa:check --strict` runs in the deploy pipeline and fails it on unsafe settings. Boot validation (`SAMSA_VALIDATE_CONFIG`) stays on.
+- [ ] `php artisan samsa:health --max-lag=… --max-dead-letters=…` runs from your monitoring (cron, probe or uptime check) and alerts on exit code `1`. See [Monitoring](#monitoring).
+- [ ] `SAMSA_LOG_CHANNEL` points at a channel you actually read; `SAMSA_AUDIT=true` if you need a record of who produced and consumed what. See [Audit log](#audit-log).
+
+**Retention, pruning and backups**
+
+- [ ] The scheduler runs (`schedule:run` every minute), so `samsa:prune` runs hourly. See [Scheduler entries](#scheduler-entries).
+- [ ] Each topic's retention matches what consumers and replays need. With `respect_slowest_consumer`, abandoned groups are removed.
+- [ ] `SAMSA_DEAD_LETTER_TTL` and `SAMSA_ONLY_ONCE_TTL` (7 days each by default) fit your incident response and redelivery windows.
+- [ ] Backups cover the driver's storage, and a restore has been tested. See [Backups and disaster recovery](#backups-and-disaster-recovery).
 
 ## Command reference
 
