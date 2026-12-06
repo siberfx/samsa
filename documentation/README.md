@@ -2,7 +2,7 @@
 
 Samsa brings Kafka's event log model into Laravel: **topics** split into ordered **partitions**, records addressed by **offset**, and **consumer groups** that each read the full log at their own pace. It runs on your database, NATS JetStream or Redis, in pure PHP.
 
-> Everything documented here is available as of Samsa 1.3.
+> Everything documented here is available as of Samsa 1.5.
 
 ## Learn
 

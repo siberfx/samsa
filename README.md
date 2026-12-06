@@ -18,10 +18,13 @@
   <a href="https://github.com/siberfx/samsa/actions/workflows/tests.yml"><img src="https://github.com/siberfx/samsa/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <a href="https://packagist.org/packages/siberfx/samsa"><img src="https://img.shields.io/packagist/v/siberfx/samsa" alt="Latest version"></a>
   <a href="https://packagist.org/packages/siberfx/samsa"><img src="https://img.shields.io/packagist/php-v/siberfx/samsa" alt="PHP version"></a>
+  <a href="https://packagist.org/packages/siberfx/samsa"><img src="https://img.shields.io/packagist/dt/siberfx/samsa" alt="Total downloads"></a>
+  <a href="phpstan.neon.dist"><img src="https://img.shields.io/badge/PHPStan-level%206-brightgreen" alt="PHPStan level 6"></a>
+  <a href="https://pestphp.com"><img src="https://img.shields.io/badge/tested%20with-Pest-f472b6" alt="Tested with Pest"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/packagist/l/siberfx/samsa" alt="License"></a>
 </p>
 
-> **Shipped:** the Database and memory drivers, producers, consumer groups, workers, retries, dead letters, the operations commands (1.0), the Laravel queue driver, event bridge, `Samsa::fake()` and the `siberfx/message-bus` transport (1.1), the NATS JetStream driver (1.2) and the Redis Streams driver (1.3). Everything is tested on SQLite, MySQL/MariaDB, PostgreSQL, NATS and Redis, including multi-process tests.
+> **Shipped:** the Database and memory drivers, producers, consumer groups, workers, retries, dead letters, the operations commands (1.0), the Laravel queue driver, event bridge, `Samsa::fake()` and the `siberfx/message-bus` transport (1.1), the NATS JetStream driver (1.2), the Redis Streams driver (1.3) and production hardening: TLS, secrets from files, config validation, `samsa:health`, rate and payload limits, redaction, audit logging (1.5). Everything is tested on SQLite, MySQL/MariaDB, PostgreSQL, NATS and Redis, including multi-process tests.
 
 > *Gregor Samsa woke up one morning transformed. This is Kafka, transformed into a Laravel package.*
 
@@ -73,6 +76,9 @@ php artisan samsa:consume emails  orders     # an independent group reading the 
 | `siberfx/message-bus` transport (`'driver' => 'samsa'`) | ✅ 1.1 |
 | **NATS JetStream driver** — off-database, replicated, high throughput | ✅ 1.2 |
 | **Redis Streams driver** — for apps already running durable Redis | ✅ 1.3 |
+| **Production hardening** — NATS/Redis TLS, `*_FILE` secrets, boot config validation, `samsa:check` and `samsa:health` | ✅ 1.5 |
+| Producer rate and payload limits, consumer backpressure, queue worker limits, event bridge filters | ✅ 1.5 |
+| Dead letter retention and redaction, structured and audit logging | ✅ 1.5 |
 
 ## Requirements
 
